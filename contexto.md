@@ -2077,3 +2077,20 @@ Implementadas **depois** do commit `2d1e4ab`, no working tree. Rever junto com a
 ### 30.5 Filtro "Piso Enfermagem" no radio de tipo de verba (14/10)
 
 - `ui/selecao_verba.py`: `FILTROS_TIPO_VERBA` deixou de mapear rótulo → tipo e passou a mapear rótulo → regra `(nome, meta) → entra na lista?`. Nova opção **"Piso Enfermagem"** no radio (Todas / Vantagens / Descontos / Piso Enfermagem): lista as 7 verbas cujo nome começa com "Piso Enfermagem" (Dias, Meses e 13º, Atraso/Reposição, e Desconto). Só filtra o select; o cálculo não muda. Validado via AppTest. Padrão pronto para replicar a outras famílias (Vencimento Básico, Abono, GRS, GIEFS) se pedirem.
+
+---
+
+## 31. Sessão 17/12 — valores que sobravam de lançamentos e servidores anteriores
+
+> **Origem:** teste da equipe central de taxação.
+
+**Corrigido**
+- **Lista de cálculos → campos das verbas** (`ui/selecao_verba.py`): o valor puxado da lista era regravado em `valores_digitados` e reaparecia após "Limpar lista". Agora só o que foi digitado sem lançamento de origem é guardado. Vale para adicional noturno, gratificação de final de semana, 13º, GIEFS 13º, Piso 13º, ajuda de custo e "Outras Vantagens" do INSS.
+- **"Limpar lista", "Remover último" e "Remover selecionadas"** passam por `_substituir_historico`: se o valor de origem de algum campo mudou, ele é descartado e, com a verba aberta, os campos são recriados e o resultado já calculado sai da tela.
+- **Vencimento básico** (`ui/form_servidor.py`): zerado quando cargo, nível, grau ou CH estão incompletos (antes ficava o do servidor/contrato anterior, sem aparecer na tela).
+- **Troca de servidor** (nova busca por MASP/admissão): limpa todos os valores digitados nas verbas (GIEFS, GRS, dias...) e o resultado na tela. Informar o primeiro MASP não limpa nada. Mudança de vencimento/CH/piso no cabeçalho também tira o resultado da tela.
+
+- **Aviso na troca de servidor** (`_render_aviso_troca_servidor`): se a lista de cálculos pertence a outro MASP/admissão, aparece um aviso com "Limpar lista" e "Manter lista". Nada é apagado automaticamente, pois o técnico pode estar só corrigindo o MASP. O dono da lista fica em `dados_servidor["servidor_da_lista"]`, salvo com a análise; voltar ao MASP anterior remove o aviso.
+- **Vencimento básico digitado à mão** (`_campo_vencimento`): sobrevive ao F5. Fica em `dados_servidor["vencimento_manual"]` com o cargo/nível/grau/CH a que pertence; é descartado ao trocar de servidor, contrato ou cargo.
+
+**Validação:** AppTest com banco temporário: 17 cenários e abertura/cálculo das 71 verbas. "Remover selecionadas" não foi exercitado (AppTest não simula a seleção de linhas) e nada foi aberto no navegador.

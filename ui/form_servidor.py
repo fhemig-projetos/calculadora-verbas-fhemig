@@ -33,6 +33,7 @@ def _aplicar_contrato(ds: dict, contrato: dict):
     ds["cargo_nivel"] = contrato["nivel"]
     ds["cargo_grau"] = contrato["grau"]
     ds["ch_semanal"] = int(contrato["carga_horaria"] or 0)
+    ds["vencimento_manual"] = None
 
 
 def _limpar_contrato(ds: dict):
@@ -43,6 +44,19 @@ def _limpar_contrato(ds: dict):
     ds["cargo_nivel"] = ""
     ds["cargo_grau"] = ""
     ds["ch_semanal"] = 0
+    ds["vencimento_manual"] = None
+
+
+def _campo_vencimento(ds: dict, valor_tabela: float, key: str):
+    """Campo do vencimento básico. O valor digitado à mão é guardado em ds junto com o cargo a que
+    pertence, para voltar ao campo depois de um F5 (e não vazar para outro cargo)."""
+    cargo = [ds["cargo_classe"], ds["cargo_nivel"], ds["cargo_grau"], ds["ch_semanal"]]
+    if key not in st.session_state:
+        manual = ds.get("vencimento_manual")
+        st.session_state[key] = manual["valor"] if manual and manual["cargo"] == cargo else valor_tabela
+    valor = st.number_input("Vencimento Básico (R$)", format="%.2f", key=key)
+    ds["vencimento_basico"] = valor
+    ds["vencimento_manual"] = {"cargo": cargo, "valor": valor} if valor != valor_tabela else None
 
 
 def _trocar_contrato(rotulo_selecao: str):
@@ -269,8 +283,13 @@ class FormularioServidor:
                     if ds["piso_enfermagem"]:
                         mensagem_cargo += f" Piso de Enfermagem ({FormatadorCampos.brl(ds['piso_enfermagem'])}) pré-preenchido nas verbas de piso."
                     st.success(mensagem_cargo)
-                    ds["vencimento_basico"] = st.number_input("Vencimento Básico (R$)", value=cargo_encontrado["vencimento_basico"], format="%.2f", key=key_vencimento)
+                    _campo_vencimento(ds, cargo_encontrado["vencimento_basico"], key_vencimento)
                 # Se cargo não encontrado abre campos para preenchimento
                 else:
                     st.warning("⚠️ Cargo não encontrado na tabela. Preencha o vencimento básico manualmente abaixo.")
-                    ds["vencimento_basico"] = st.number_input("Vencimento Básico (R$)", value=0.0, format="%.2f", key=key_vencimento)
+                    _campo_vencimento(ds, 0.0, key_vencimento)
+            else:
+                # Cargo incompleto: sem isto, o vencimento do servidor/contrato anterior continuaria
+                # em ds e seria usado nas verbas (o campo nem aparece na tela para conferência)
+                ds["vencimento_basico"] = 0.0
+                ds["vencimento_manual"] = None

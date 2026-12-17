@@ -23,6 +23,46 @@ VERBAS_COMPETENCIA_POR_MES = {
     "Abono de Emergência — Meses (Atraso)", "Abono de Emergência — Meses (Reposição)",
 }
 
+# Campos pré-preenchidos com o último lançamento de uma verba do histórico: campo → nome da verba
+CAMPOS_ULTIMO_LANCAMENTO = {
+    "grat_final_semana": "Gratificação de Final de Semana (Atraso)",
+    "adicional_noturno": "Adicional Noturno (Atraso)",
+    "valor_13_salario": "13º Salário (Atraso)",
+    "giefs_13_salario": "GIEFS — 13º Salário (Atraso)",
+    "piso_13_salario": "Piso Enfermagem — 13º Salário (Atraso)",
+}
+
+# Devolução Custeio Ajuda de Custo: a base é a soma de todas as parcelas fixa e variável lançadas
+NOMES_AJUDA_CUSTO = ("Ajuda de Custo Fixa (Atraso)", "Ajuda de Custo Variável (Atraso)")
+
+# Vantagens que não entram em "Outras Vantagens" do INSS Mensal (as de 13º entram no INSS do 13º)
+NOMES_EXCLUIDOS_INSS = {
+    "Ajuda de Custo Fixa (Atraso)",
+    "Ajuda de Custo Variável (Atraso)",
+    "13º Salário (Atraso)",
+    "GIEFS — 13º Salário (Atraso)",
+    "Piso Enfermagem — 13º Salário (Atraso)",
+    "GRS — 13º Salário",
+}
+
+CAMPOS_DO_HISTORICO = (*CAMPOS_ULTIMO_LANCAMENTO, "valor_ajuda_custo", "valor_outras_vantagens")
+
+
+def _valor_do_historico(campo: str, historico: list) -> float | None:
+    """Valor que a lista de cálculos fornece para o campo (None se não houver lançamento de origem)."""
+    if campo == "valor_outras_vantagens":
+        return sum(
+            (item["valor"] for item in historico
+             if item.get("tipo") == "Vantagem" and item.get("nome_verba") not in NOMES_EXCLUIDOS_INSS),
+            start=0.0,
+        )
+    if campo == "valor_ajuda_custo":
+        lancamentos = [item["valor"] for item in historico if item.get("nome_verba") in NOMES_AJUDA_CUSTO]
+        return sum(lancamentos) if lancamentos else None
+    nome_alvo = CAMPOS_ULTIMO_LANCAMENTO[campo]
+    return next((item["valor"] for item in reversed(historico) if item.get("nome_verba") == nome_alvo), None)
+
+
 class SelecaoVerba:
 
     def __init__(self):
@@ -49,7 +89,13 @@ class SelecaoVerba:
         if "ultima_referencia_cabecalho" not in st.session_state:
             st.session_state["ultima_referencia_cabecalho"] = None
 
+        # (masp, admissão) do servidor a que pertencem os valores digitados nas verbas
+        if "servidor_das_verbas" not in st.session_state:
+            st.session_state["servidor_das_verbas"] = None
+
     def render(self):
+        self._render_aviso_troca_servidor()
+
         verbas_json = ProvedorDadosFhemig.obter_verbas()
         st.markdown("### 1. Selecione a verba")
 
@@ -148,17 +194,29 @@ class SelecaoVerba:
         cols = st.columns(2)
 
         """
-        Se vencimento/ch_mensal do cabeçalho mudarem (novo servidor), limpa o valor
-        persistido desses campos e bump no verba_nonce para recriar as `key`s dos
-        widgets — assim o cabeçalho novo "irradia" para os campos, e a partir daí
-        o usuário pode editá-los livremente até a próxima troca de servidor.
+        Se vencimento/ch_mensal/piso do cabeçalho mudarem, limpa o valor persistido
+        desses campos e bump no verba_nonce para recriar as `key`s dos widgets —
+        assim o cabeçalho novo "irradia" para os campos, e a partir daí o usuário
+        pode editá-los livremente até a próxima mudança. Se mudou o próprio servidor
+        (nova busca por MASP/admissão), limpa TODOS os valores digitados (GIEFS, GRS,
+        dias...). Nos dois casos o resultado na tela sai, pois usou os dados antigos.
+        Informar o primeiro MASP (servidor anterior None) não conta como troca.
         """
+        servidor_atual = st.session_state.get("ultima_busca_servidor")
+        servidor_anterior = st.session_state["servidor_das_verbas"]
+        trocou_servidor = servidor_anterior is not None and servidor_anterior != servidor_atual
+        st.session_state["servidor_das_verbas"] = servidor_atual
+        if trocou_servidor:
+            persistidos.clear()
+
         referencia_cabecalho = (ds.get("vencimento_basico"), ds.get("ch_mensal"), ds.get("piso_enfermagem"))
-        if st.session_state["ultima_referencia_cabecalho"] is not None and st.session_state["ultima_referencia_cabecalho"] != referencia_cabecalho:
+        referencia_anterior = st.session_state["ultima_referencia_cabecalho"]
+        if trocou_servidor or (referencia_anterior is not None and referencia_anterior != referencia_cabecalho):
             for campo_cabecalho in ("vencimento_basico", "carga_horaria_mensal", "valor_base_aumento", "valor_piso"):
                 persistidos.pop(campo_cabecalho, None)
             st.session_state["verba_nonce"] = st.session_state.get("verba_nonce", 0) + 1
             nonce = st.session_state["verba_nonce"]  # atualiza a variável já usada nas keys abaixo
+            st.session_state["ultimo_resultado"] = None
         st.session_state["ultima_referencia_cabecalho"] = referencia_cabecalho
 
         for i, campo in enumerate(calculadora.campos_necessarios):
@@ -184,50 +242,10 @@ class SelecaoVerba:
                 else:
                     ano_default = date.today().year if date.today().year in opcoes_ano else opcoes_ano[-1]
                 indice_default_ano = opcoes_ano.index(ano_default)
-            ## Outras Vantagens do INSS Mensal → soma automática do histórico (todas as verbas de
-            ## tipo Vantagem, exceto Ajuda de Custo e as verbas de 13º, que entram no INSS do 13º)
-            elif campo == "valor_outras_vantagens":
-                NOMES_EXCLUIDOS_INSS = {
-                    "Ajuda de Custo Fixa (Atraso)",
-                    "Ajuda de Custo Variável (Atraso)",
-                    "13º Salário (Atraso)",
-                    "GIEFS — 13º Salário (Atraso)",
-                    "Piso Enfermagem — 13º Salário (Atraso)",
-                    "GRS — 13º Salário",
-                }
-                historico = st.session_state.get("historico", [])
-                valor_default = sum(
-                    (item["valor"] for item in historico
-                    if item.get("tipo") == "Vantagem" and item.get("nome_verba") not in NOMES_EXCLUIDOS_INSS),
-                    start=0.0, # inicializa o campo com 0.0 caso não tenha verba calculada
-                )
-            ## Devolução Custeio Ajuda de Custo → soma de TODAS as parcelas fixa e variável lançadas no
-            ## histórico (a base do desconto é a ajuda de custo total), persistido como fallback
-            elif campo == "valor_ajuda_custo":
-                NOMES_AJUDA_CUSTO = ("Ajuda de Custo Fixa (Atraso)", "Ajuda de Custo Variável (Atraso)")
-                lancamentos = [
-                    item["valor"] for item in st.session_state.get("historico", [])
-                    if item.get("nome_verba") in NOMES_AJUDA_CUSTO
-                ]
-                valor_default = sum(lancamentos) if lancamentos else persistidos.get(campo, 0.0)
-            ## Campos do Histórico → histórico primeiro, persistido como fallback
-            elif campo in ("grat_final_semana", "adicional_noturno", "valor_13_salario",
-                        "giefs_13_salario", "piso_13_salario"):
-                nome_alvo_dict = { ## tentar melhorar essa lógica depois para ficar mais eficiente
-                    "grat_final_semana": "Gratificação de Final de Semana (Atraso)",
-                    "adicional_noturno": "Adicional Noturno (Atraso)",
-                    "valor_13_salario": "13º Salário (Atraso)",
-                    "giefs_13_salario": "GIEFS — 13º Salário (Atraso)",
-                    "piso_13_salario": "Piso Enfermagem — 13º Salário (Atraso)",
-                }
-                nome_alvo = nome_alvo_dict[campo]
-                historico = st.session_state.get("historico", [])
-                for item in reversed(historico):
-                    if item.get("nome_verba") == nome_alvo:
-                        valor_default = item["valor"]
-                        break # quebra o loop quando encontrar correspondência na tabela do histórico
-                else:
-                    valor_default = persistidos.get(campo, 0.0)
+            ## Campos do Histórico → lançamento da lista primeiro, valor digitado como fallback
+            elif campo in CAMPOS_DO_HISTORICO:
+                valor_historico = _valor_do_historico(campo, st.session_state["historico"])
+                valor_default = valor_historico if valor_historico is not None else persistidos.get(campo, 0.0)
             ## IPSEMG de filhos: campo editável, com a regra geral por filho como default
             elif campo == "valor_ipsemg_filho_menor21":
                 valor_default = persistidos.get(campo, 60.0)
@@ -286,8 +304,12 @@ class SelecaoVerba:
                             key=campo_key,
                         )
 
-            # Persiste o valor atual
-            persistidos[campo] = valores[campo]
+            # Persiste o valor atual. Exceção: valor que veio da lista não é "digitado" — se fosse
+            # guardado aqui, continuaria aparecendo depois de o lançamento ser removido
+            if campo in CAMPOS_DO_HISTORICO and valor_historico is not None:
+                persistidos.pop(campo, None)
+            else:
+                persistidos[campo] = valores[campo]
 
         if st.button("Calcular", type="primary", use_container_width=True):
             resultado = calculadora.calcular(**valores)
@@ -451,6 +473,60 @@ class SelecaoVerba:
         st.caption(f"{len(observacao)}/200 caracteres")
         return observacao
 
+    def _render_aviso_troca_servidor(self):
+        """Avisa quando a lista de cálculos foi montada para outro servidor e oferece limpar ou manter.
+
+        O dono da lista, [masp, admissão], fica em dados_servidor para ser salvo com a análise: o aviso
+        continua após um F5 e some sozinho se o técnico voltar ao MASP anterior (ex.: erro de digitação).
+        """
+        ds = st.session_state["dados_servidor"]
+        if not st.session_state["historico"]:
+            ds["servidor_da_lista"] = None
+            return
+
+        busca = st.session_state.get("ultima_busca_servidor")
+        if not busca:
+            return
+        atual = list(busca)
+        dono = ds.get("servidor_da_lista")
+        if dono is None:  # lista iniciada neste servidor (ou antes de informar o MASP)
+            ds["servidor_da_lista"] = atual
+            return
+        if dono == atual:
+            return
+
+        st.warning(
+            f"⚠️ A lista de cálculos foi montada para outro servidor (MASP {FormatadorCampos.masp(dono[0])}, "
+            f"admissão {dono[1]}). Se for mantida, os lançamentos sairão no PDF do servidor atual e "
+            "continuarão pré-preenchendo os campos das verbas."
+        )
+        col_limpar, col_manter = st.columns(2)
+        if col_limpar.button("Limpar lista", key="aviso_limpar_lista", type="primary", use_container_width=True):
+            self._substituir_historico([])
+        if col_manter.button("Manter lista", key="aviso_manter_lista", use_container_width=True):
+            ds["servidor_da_lista"] = atual
+            st.rerun()
+
+    def _substituir_historico(self, novo: list):
+        """Troca a lista após uma remoção e descarta o que dependia dos lançamentos removidos.
+
+        Só age sobre os campos cujo valor de origem mudou: esquece o valor guardado e, se a verba
+        aberta usa algum deles, recria os campos (nonce) e tira da tela o resultado já calculado.
+        """
+        antigo = st.session_state["historico"]
+        alterados = [c for c in CAMPOS_DO_HISTORICO if _valor_do_historico(c, antigo) != _valor_do_historico(c, novo)]
+        for campo in alterados:
+            st.session_state["valores_digitados"].pop(campo, None)
+
+        calculadora = REGISTRO_CALCULADORAS.get(st.session_state["ultima_verba_selecionada"])
+        if calculadora and any(c in calculadora.campos_necessarios for c in alterados):
+            st.session_state["verba_nonce"] = st.session_state.get("verba_nonce", 0) + 1
+            st.session_state["ultimo_resultado"] = None
+
+        st.session_state["historico"] = novo
+        st.session_state["historico_nonce"] += 1
+        st.rerun()
+
     def _render_historico(self):
         # Carrega os dados do histórico com os dados do session_state["historico"]
         # Vazio se não houver dados salvos no banco, ou pré-preenchido se houver dados
@@ -502,21 +578,15 @@ class SelecaoVerba:
             if linhas_selecionadas:
                 rotulo_remover += f" ({len(linhas_selecionadas)})"
             if st.button(rotulo_remover, type="secondary", use_container_width=True, disabled=not linhas_selecionadas):
-                # De trás para frente, para as posições seguintes não se deslocarem
-                for i in sorted(linhas_selecionadas, reverse=True):
-                    st.session_state["historico"].pop(i)
-                st.session_state["historico_nonce"] += 1
-                st.rerun()
+                self._substituir_historico(
+                    [item for i, item in enumerate(historico) if i not in linhas_selecionadas]
+                )
         with col_btn1:
             if st.button("🗑️ Remover último", type="secondary", use_container_width=True):
-                st.session_state["historico"].pop()
-                st.session_state["historico_nonce"] += 1
-                st.rerun()
+                self._substituir_historico(historico[:-1])
         with col_btn2:
             if st.button("🗑️ Limpar lista", type="secondary", use_container_width=True):
-                st.session_state["historico"] = []
-                st.session_state["historico_nonce"] += 1
-                st.rerun()
+                self._substituir_historico([])
         with col_btn3:
             ds = st.session_state.get("dados_servidor", {})
             masp = FormatadorCampos.masp(ds.get("masp")) or "servidor"
