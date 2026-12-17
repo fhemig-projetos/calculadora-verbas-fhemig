@@ -11,17 +11,13 @@
 ```
 calculadora-verbas-fhemig/
 ├── app.py                     # Entrypoint da versão modular (renomeado de main.py — ver 4.13)
-├── app_hem.py                 # App de teste p/ deploy de múltiplos apps no mesmo repo (avaliar remoção — ver 15.4)
 ├── contexto.md                # Este arquivo (inclui dúvidas em aberto — seção 6; `dúvidas.md` foi descontinuado em 25/09, tudo centralizado aqui)
-├── requirements.txt           # streamlit, reportlab, pandas, supabase
+├── requirements.txt           # streamlit, reportlab, pandas, openpyxl, pyinstaller
 │
 ├── assets/                    # Identidade visual
 │   ├── icone.png               # Favicon (page_icon em app.py)
 │   ├── LogoFhemig.png           # Logo institucional no cabeçalho (ui/cabecalho.py)
 │   └── cabecalho_pdf.png       # Logo usado no PDF exportado (utils/exportador_pdf.py)
-│
-├── scripts/                   # Scripts utilitários (fora do pacote da aplicação)
-│   └── populate_servidores.py # Importa data/dados_funcionais_calculadora_verbas.csv p/ tabela `servidores` no Supabase (ver 15.1)
 │
 ├── calculadoras/              # Pacote de classes de cálculo (OOP)
 │   ├── __init__.py            # Exporta classes + factory
@@ -50,21 +46,23 @@ calculadora-verbas-fhemig/
 │   ├── ajuda_custo_desconto.py# ✅ Implementada
 │   ├── aumento_salarial.py    # ✅ Implementada
 │   ├── ipsemg.py              # ✅ Implementada
-│   └── licenca_maternidade.py # ✅ Implementada (17/08)
+│   ├── licenca_maternidade.py # ✅ Implementada (17/08)
+│   └── ...                    # + abono_emergencia_*, vencimento_basico_*, piso_enfermagem_*, plantao_medico_complementar, auxilio_transporte, custeio_alimentacao, ipsemg_13, ipsemg_filho (lista completa: `ls calculadoras/`; 36 módulos)
 │
 ├── data/                      # Dados externos
 │   ├── __init__.py
+│   ├── armazenamento_local.py # SQLite local: esquema, conexão e caminho do banco
+│   ├── provedor_analises.py   # ProvedorAnalises: salva/restaura a análise ativa
 │   ├── provedor_dados.py      # ProvedorDadosFhemig (cache + acesso JSON)
-│   ├── provedor_servidores.py # ProvedorServidoresSupabase (busca servidor por MASP+Admissão — ver 15.2)
-│   ├── provedor_usuarios.py   # ProvedorUsuarios — login/sessão (branch feature/login-persistencia-historico — ver seção 16)
+│   ├── provedor_servidores.py # ProvedorServidoresLocal (SQLite): importação CSV/XLSX + mescla de CH + busca por MASP+Admissão — ver seções 25 e 29
 │   └── tabelas.json           # Cargos, INSS, verbas, GRS, reajustes
 │
 ├── ui/                        # Componentes de interface Streamlit
 │   ├── __init__.py
+│   ├── base_servidores.py     # Painel de importação da base de servidores
 │   ├── cabecalho.py           # Cabeçalho institucional
 │   ├── config.py              # CONFIG_CAMPOS (labels dos campos dinâmicos)
 │   ├── form_servidor.py       # Formulário de dados do servidor
-│   ├── login.py               # Login + sessão persistente via cookie (branch feature/login-persistencia-historico — ver seção 16)
 │   └── selecao_verba.py       # Seleção + cálculo + histórico
 │
 └── utils/                     # Utilitários
@@ -78,7 +76,9 @@ calculadora-verbas-fhemig/
 
 ## 2. O que já foi implementado (versão modular)
 
-### 2.1 Calculadoras (24 de 24 — completa)
+### 2.1 Calculadoras (36 módulos, 41 classes, 71 verbas registradas — atualizado em 14/10)
+
+> A tabela abaixo é o **conjunto original de 24 verbas** (histórico). Desde então foram adicionados as variantes **(Atraso)/(Reposição)** — mesma calculadora, tipo/código em `tabelas.json` —, Vencimento Básico, Abono de Emergência, Piso Enfermagem (dias/meses/desconto), PMC, Auxílio Transporte, Custeio Alimentação, IPSEMG 13º/dependentes/filhos, Perda Sexto Oitavo e outras. A fonte de verdade é `calculadoras/factory.py` (`REGISTRO_CALCULADORAS`, 71 entradas) e `data/tabelas.json` → `verbas` (71 itens, código + tipo).
 
 | Verba | Arquivo | Status |
 |---|---|---|
@@ -132,7 +132,7 @@ calculadora-verbas-fhemig/
 - `data/tabelas.json` com:
   - `tabela_cargos`: 4 registros (PENF, TOS, AGAS)
   - `tabela_inss`: 2024, 2025, 2026
-  - `verbas`: 23 metadados (código + tipo)
+  - `verbas`: 71 metadados (código + tipo; atualizado em 14/10 — eram 23 na versão original)
   - `tabela_grs`: `nao_faz_jus: 0.0`, `risco_medio: 160.20`, `risco_alto: 320.40`
   - `tabela_reajustes`: `2024: 0.0462`, `2026: 0.0540`
 
@@ -595,12 +595,13 @@ Observações do levantamento:
 - Essa é mais uma peça de uma questão maior, já em aberto desde a pendência 4.25 (Vencimento Básico — Dias): a regra de "quais verbas entram na base do INSS Mensal, e como evitar dupla contagem entre um campo direto e a soma automática do histórico" precisa de um **redesenho completo**, não só ajustes pontuais verba a verba. Fica combinado fazer essa revisão com calma numa sessão futura dedicada a isso, depois de conversar com a área.
 - Ver seção 6, "INSS Mensal e INSS sobre 13º", pra lista completa de dúvidas relacionadas.
 
-### 4.28 🟡 Pendente — investigar com a área possível vinculação entre Piso Enfermagem e Vencimento Básico
+### 4.28 ✅ Resolvido (02/10) — Piso Enfermagem pré-preenchido a partir do cabeçalho
 
-- **Origem (fala de servidora, feedback registrado em 25/09):** *"O ideal é que no cabeçalho a gente consiga marcar se o PISO se aplica, e já inserir o valor pra que ele fique predefinido depois, ou se der que ele já entenda o valor do piso a partir do salário inserido no cabeçalho."*
-- A própria servidora não soube dizer se existe uma regra de cálculo formal ligando o valor do piso ao vencimento básico — só levantou a possibilidade. **Hoje não existe nenhuma relação assim no código**: `valor_piso` é sempre um campo independente, digitado manualmente (persistido entre verbas dentro da sessão, mas nunca derivado do vencimento básico ou de qualquer outro dado do cabeçalho).
-- **A investigar com a área:** existe de fato uma fórmula ou tabela oficial que relacione o piso da enfermagem ao vencimento básico (ex.: um percentual, uma diferença mínima garantida, etc.)? Se existir, isso mudaria o pré-preenchimento de `valor_piso` (hoje só reaproveita o que foi digitado antes, nunca deriva do vencimento básico).
-- Ver seção 6, "Piso Enfermagem", pra esse ponto e os demais relacionados (pré-preenchimento pelo cabeçalho, "faz jus ao piso" como flag).
+- **Origem (fala de servidora, feedback de 25/09):** pedido para o valor do piso ficar predefinido a partir do cabeçalho.
+- **Regra (planilha "Verificação do PISO 1.XLSX"):** complemento = `piso nacional (por função e CH) − vencimento básico`, ou 0 se o vencimento já alcança o piso. Pisos nacionais: Aux. 20h/30h/40h = 1.079,54 / 1.619,31 / 2.159,09; Téc. = 1.511,36 / 2.267,04 / 3.022,73; Enfermeiro = 2.159,09 / 3.238,64 / 4.318,18. A comparação é só com o vencimento básico. PENF II = Técnico, PENF IV = Enfermeiro.
+- **Escopo:** apenas contratados e apenas PENF nível II e IV (CH 30 e 40). Efetivos, PENF VI, TOS, AGAS e MED ficam com piso 0 (campo manual).
+- **Implementação:** o valor pronto fica em `tabela_cargos` (`data/tabelas.json`, campo `piso_enfermagem`): PENF II = 576,03 (30h) / 891,65 (40h); PENF IV = 27,61 (30h) / 113,66 (40h). `FormularioServidor` grava em `dados_servidor["piso_enfermagem"]` e `SelecaoVerba` usa como default de `valor_piso` (todas as verbas que usam o campo, inclusive Piso — Desconto), editável e persistido como o vencimento básico. Se vencimento/piso do cabeçalho mudarem, o `valor_piso` persistido é limpo.
+- **Manutenção:** se o vencimento ou o piso nacional mudar, atualizar `vencimento_basico` e `piso_enfermagem` juntos na tabela.
 
 ### 4.29 🟡 Pendente — confirmar com a área a interpretação de "Piso Enfermagem — Desconto" (9154)
 
@@ -616,17 +617,23 @@ Observações do levantamento:
 
 ### 4.31 🟡 Pendente — descobrir código e fórmula de "IPSEMG Filho 21 a 39 anos" (implementada como campo livre em 28/09)
 
+- **Atualização (06/10):** código descoberto (815/8115) e implementado como campo editável com R$ 90 de default; bases e regras em validação na **4.65**.
+
 - **Relato da própria servidora:** *"IPSEMG FILHO 21 A 39 ANOS — não sei a verba, e o desconto também acho que não é padrão. Qualquer coisa deixa livre até a gente descobrir, só pra inserir algum valor — quase não aparece."*
 - **Implementado (ver seção 23.4):** `calculadoras/ipsemg_filho.py` (novo) — campo livre puro, sem fórmula, campo `valor_ipsemg_filho`. Código registrado como **"----"** (placeholder, mesmo recurso já usado em "Aumento Salarial") até ser descoberto.
 - **Pendente descobrir:** o código oficial da verba na folha, e se existe de fato uma fórmula de cálculo (mesmo a servidora suspeitando que não é padrão) — a própria origem/regra do desconto é desconhecida por enquanto.
 
 ### 4.32 🟡 Pendente — confirmar com a área se "IPSEMG Assist. Méd. 13º Salário" (7701) é a mesma verba/fórmula do "Desconto de IPSEMG (3,2%)"
 
+- **Atualização (06/10):** implementada como `(13º + GIEFS 13º + Piso 13º) × 3,2%`; confirmação das bases na **4.65**.
+
 - **Relato da servidora:** *"7701 — IPSEMG ASSIST. MED. 13º SALARIO: fórmula é a mesma"*.
 - **Não entendido ainda:** se é a mesma verba de "Desconto de IPSEMG (3,2%)" (`calculadoras/ipsemg.py`, código 7700) só que aplicada sobre a base do 13º em vez da base mensal — ou se é uma verba genuinamente distinta que só compartilha a mesma alíquota/fórmula, mas com base de cálculo diferente (por ser referente ao 13º). Se for o segundo caso, o cálculo provavelmente muda mesmo (base do 13º, não a base mensal).
 - **Nada implementado** — precisa confirmar com a área antes de decidir entre: (a) não fazer nada, se for coberto pelo cálculo já existente; (b) criar uma verba nova (`Desconto de IPSEMG sobre 13º` ou nome similar) com a base de incidência do 13º; (c) outra coisa.
 
 ### 4.33 🟡 Pendente — esclarecer com a área o "desconto de IPSEMG para dependente"
+
+- **Atualização (06/10):** esclarecido pela Leud (816/8116 para cônjuge/pais/irmãos, 1419/9619 e 815/8115 para filhos) e implementado; validações na **4.65**.
 
 - **Relato da servidora:** mencionado como necessário adicionalmente, mas **sem detalhamento** — não ficou claro se é uma das verbas de IPSEMG já previstas/citadas (ex.: a 7701 acima, ou o desconto de 3,2% já implementado) aplicada a um cenário específico, ou se é uma verba própria e distinta. Também não foi informada a fórmula de cálculo.
 - **Nada implementado** — precisa de mais detalhamento da servidora/área antes de qualquer ação (nem dá pra tratar como campo livre com segurança, já que nem o conceito da verba está claro ainda).
@@ -639,17 +646,142 @@ Observações do levantamento:
 - **Validado:** simulação com o processo Python forçado a rodar em UTC confirmou a diferença de 3h antes da correção, e o horário correto depois.
 - **Achado relacionado, não corrigido agora (baixa prioridade):** o mesmo padrão frágil (`date.today()` sem fuso) aparece em mais 4 pontos — `ui/selecao_verba.py` (linhas ~144, 297, 305: defaults de ano/mês de competência; linha ~379: data no nome do arquivo PDF) e `ui/form_servidor.py` (linhas ~110/115: limite máximo dos seletores de data de admissão/fim efetiva). O impacto ali é bem menor — só afetaria por poucas horas perto da virada de mês/ano/dia — mas segue o mesmo risco estrutural. Vale uma limpeza futura centralizando um helper `agora_brasil()`/`hoje_brasil()` reaproveitável, em vez de espalhar `ZoneInfo("America/Sao_Paulo")` em cada lugar.
 
-### 4.35 🟡 Pendente — avaliar remover um item específico do histórico, não só o último
+### 4.35 ✅ Resolvido (05/10) — remover um item específico do histórico, não só o último
 
 - Hoje (`ui/selecao_verba.py`, `_render_historico`) só existem dois botões de ação sobre a lista: **"Remover último"** (`st.session_state["historico"].pop()`, sempre o último elemento) e **"Limpar lista"** (remove tudo). Não há como remover um item específico do meio da lista.
 - **Complicador técnico:** os itens do histórico (dicionários com `nome_verba`, `codigo`, `tipo`, `competencia`, `observacao`, `valor`, `memoria`) não têm nenhum identificador único hoje — pra selecionar "qual item remover" seria preciso adicionar um id a cada item (ex.: um índice estável ou um `uuid`), e trocar a exibição de `st.dataframe` (só leitura) por algo que suporte seleção de linha (`st.dataframe` com `on_select`, disponível em versões recentes do Streamlit, ou `st.data_editor` com suporte a exclusão de linhas).
-- **Nada implementado ainda** — registrado só como avaliação a fazer, sem decisão de abordagem tomada.
+- **Implementado (05/10):** a tabela do histórico (`_render_historico`, `ui/selecao_verba.py`) aceita seleção de linhas (`st.dataframe` com `on_select="rerun"` e `selection_mode="multi-row"`) e ganhou o botão **"Remover selecionadas (N)"**; "Remover último" e "Limpar lista" foram mantidos. As posições marcadas coincidem com as posições da lista `historico` (sem id). `st.session_state["historico_nonce"]` entra na `key` da tabela e sobe a cada mudança da lista (adicionar, remover, limpar), recriando a tabela sem linhas marcadas. Totais, PDF e gravação da análise já leem a lista inteira, então se atualizam sozinhos. Não foi preciso adicionar identificador aos itens.
 
 ### 4.36 🟡 Pendente — criar rotina de atualização automática da base de dados funcionais dos servidores
 
 - Hoje a tabela `servidores` no Supabase (~2861 registros, usada pra pré-preencher nome/cargo/vencimento a partir do MASP) é populada **manualmente**, rodando `scripts/populate_servidores.py` a partir de um CSV exportado à parte (`data/dados_funcionais_calculadora_verbas.csv`) — é um script avulso, sem agendamento nem automação nenhuma.
 - Sem uma rotina de atualização, a base tende a ficar desatualizada com o tempo (novas admissões, desligamentos, mudanças de cargo/nível/grau/vencimento não refletidas), fazendo o pré-preenchimento por MASP cada vez menos confiável.
 - **A avaliar:** de onde viria a atualização automática (exportação periódica de algum sistema de RH, reimportação manual periódica, outra fonte de dados), e qual mecanismo usar pra automatizar (`pg_cron` no Supabase, um job agendado fora do Supabase, etc.) — nada definido ainda, só registrado como necessidade.
+
+### 4.59 🟡 Pendente — confirmar com a área o que fazer com "GRS — 13º Salário" (774) e "GRS — Desconto de Horas" (7820)
+
+- **Origem (02/10):** ao implementar as reposições das verbas em atraso (lista da unidade: coluna "Vencimentos em atraso" × "Débitos – reposição"), essas duas verbas já existentes no app **não aparecem na lista**. Por isso foram mantidas como estavam, sem versão "(Atraso)" / "(Reposição)".
+- **A confirmar com a área:** (1) se "GRS — 13º Salário" (774) e "GRS — Desconto de Horas" (7820) continuam válidas no escopo; (2) se precisam de contrapartida de reposição/atraso e com quais códigos; (3) se o código 774 do GRS 13º está correto (as demais verbas de GRS usam 2774/7774).
+
+### 4.51 🟡 Pendente — confirmar com a área como as verbas "(Reposição)" devem interagir com bases e pré-preenchimentos que leem o histórico
+
+- **Origem (02/10):** ao criar as reposições (Desconto) das verbas em atraso, os campos que são pré-preenchidos a partir do histórico, buscando o lançamento por **nome da verba**, passaram a procurar apenas a versão "(Atraso)" (Vantagem). Uma "(Reposição)" lançada na sessão **não** alimenta esses campos. Decisão tomada: manter assim por ora, sem casar o tipo (Atraso com Atraso, Reposição com Reposição).
+- **Onde acontece:**
+  1. **Campos de entrada do 13º** (tanto "13º Salário (Atraso)" quanto "13º Salário (Reposição)", que compartilham a calculadora): "Grat. Final de Semana" e "Ad. Noturno" vêm do último lançamento "(Atraso)" da gratificação/adicional noturno. Quem calcula o 13º (Reposição) pode precisar digitar esses valores à mão. O mesmo vale para o **Adicional Noturno** nas demais verbas que o usam como campo de entrada: 1/3 de Férias, Férias Indenizadas e IPSEMG (as duas variantes de cada, quando existirem).
+  2. **INSS sobre 13º Salário:** a base soma `valor_13_salario` + `giefs_13_salario`, lidos só de "13º Salário (Atraso)" e "GIEFS — 13º Salário (Atraso)". Reposição de 13º não abate essa base.
+  3. **INSS Mensal ("Outras Vantagens"):** soma só verbas do tipo Vantagem; as reposições, por serem Desconto, não reduzem a base (ver também 4.25 e 4.27).
+- **A confirmar com a área:** (a) a reposição deve abater a base do INSS Mensal e do INSS sobre 13º? (b) no 13º (Reposição), os campos de gratificação e adicional noturno devem puxar o lançamento de reposição correspondente? (c) o comportamento deve ser o mesmo para todas as reposições da lista?
+- **Se a área confirmar o casamento por tipo:** ajustar `nome_alvo_dict` em `ui/selecao_verba.py` para escolher o nome "(Atraso)" ou "(Reposição)" conforme a verba que está sendo calculada.
+
+### 4.52 🟡 Pendente — confirmar com a unidade as variantes "Meses" de Vencimento Básico e Abono de Emergência
+
+- **Origem (02/10):** criadas por iniciativa do desenvolvimento, por analogia com GRS/Piso — Meses (ninguém na unidade pediu explicitamente): "Vencimento Básico — Meses" (2400/7400) e "Abono de Emergência — Meses" (2435/7435), cada uma com "(Atraso)" e "(Reposição)". Usam os mesmos códigos das variantes "Dias".
+- **A confirmar com a unidade:** (1) se as variantes "Meses" são mesmo necessárias; (2) se o valor mensal é o mesmo em todos os meses — o vencimento básico pode mudar entre meses (reajuste, progressão); nesse caso a variante "Meses" não serve para períodos que atravessem a mudança (mesma razão de GIEFS — Meses ficar fora da competência mês a mês); (3) se os códigos 2400/7400 e 2435/7435 valem para as duas variantes.
+
+### 4.53 🟡 Pendente — entender com a área o "Desconto Custeio Ajuda de Custo" e onde ele entra no bloco de Ajuda de Custo
+
+- **Estado (02/10):** a ajuda de custo ficou assim: "Ajuda de Custo Fixa" 3198 (Atraso) / 9198 (Reposição) e "Ajuda de Custo Variável" 2070 (Atraso) / 8070 (Reposição), seguindo a lógica da tabela da unidade (cada vantagem em atraso tem sua reposição). A "Devolução Custeio Ajuda de Custo" (desconto de 4% sobre o valor da ajuda de custo) foi **mantida como estava**, a pedido, com o código **8070**.
+- **Conflito de código:** o **8070** passou a identificar duas verbas Desconto no app: "Ajuda de Custo Variável (Reposição)" (da tabela da unidade: "Reposição ajuda de custo 70% - G. Saúde") e a "Devolução Custeio Ajuda de Custo". Um sistema de folha normalmente não tem dois significados para o mesmo código.
+- **A confirmar com a área:** (1) o que de fato é o "Desconto Custeio Ajuda de Custo" (a regra de 4%) e qual é o código oficial dele; (2) se é uma verba independente das reposições 9198/8070 ou se é a própria reposição de alguma parcela; (3) sobre quais parcelas incide (hoje soma as lançadas de "Ajuda de Custo Fixa (Atraso)" e "Variável (Atraso)"; reposições lançadas **não** entram nessa base); (4) se a ajuda de custo e suas reposições entram na base do INSS Mensal (hoje as parcelas (Atraso) estão excluídas dessa soma e as reposições, por serem Desconto, também não a afetam; ver 4.51).
+
+### 4.54 🟡 Pendente — definir com a unidade a regra do Auxílio Transporte (campo livre hoje) e sua relação com o INSS e com as verbas de restituição/custeio
+
+- **Estado (02/10):** "Auxílio Transporte (Atraso)" (2979, Vantagem) e "Auxílio Transporte (Reposição)" (7979, Desconto) foram criadas como **campo livre**: o técnico digita o valor e a calculadora só o repassa (mesmo padrão do Piso — Desconto e do IPSEMG Filho). Não há fórmula nem valor pré-definido; a regra de cálculo não foi informada.
+- **A confirmar com a unidade:** (1) a fórmula do auxílio transporte (valor diário × dias? depende de trajeto/tarifa? desconto de 6% do vencimento?); (2) se deve haver um campo de dias/valor diário em vez de valor total; (3) **INSS:** como é Vantagem, hoje o auxílio transporte entra automaticamente em "Outras Vantagens" do INSS Mensal; ajuda de custo e verbas de 13º já são excluídas dessa soma — confirmar se o auxílio transporte também deve ser excluído (costuma ser indenizatório); (4) as verbas relacionadas 948 "Restituição desconto aux. transporte" (Vantagem) e 8849 "Desconto custeio aux. transporte - atraso" (Desconto) também foram criadas como campo livre (`valor_restituicao_aux_transporte` e `valor_custeio_aux_transporte`) — confirmar se a 948 é de fato a restituição do desconto de custeio (8849) ou do auxílio em si, e se a restituição (Vantagem) também deve ficar fora da base do INSS Mensal.
+
+### 4.55 🟡 Pendente — confirmar com a área a nomenclatura das verbas 948/8849 (Auxílio Transporte) e 3018/9018 (Custeio Alimentação) e 1549/7701 (IPSEMG 13º)
+
+- **Estado (05/10):** na lista da unidade, a 948 é "RESTITUICAO DESCONTO AUX.TRANSPORTE" (Vantagem, coluna "Vencimentos em atraso") e a 8849 é "DESCONTO CUSTEIO AUX. TRANS. - ATRASO" (Desconto, coluna "Débitos – reposição"). No app ficaram como **"Desconto Auxílio Transporte Restituição (Atraso)"** (948, Vantagem) e **"Desconto Auxílio Transporte (Reposição)"** (8849, Desconto), campos livres.
+- **Por que checar:** o nome "Desconto Auxílio Transporte (Atraso)" identificaria uma verba **Vantagem** como se fosse desconto, por isso a 948 recebeu "Restituição" no nome ("Desconto Auxílio Transporte Restituição (Atraso)"), que ainda mistura "Desconto" e "Restituição". A 8849, "Desconto Auxílio Transporte (Reposição)", perdeu o termo "Custeio" da descrição original. Além disso, a lista da unidade usa descrições diferentes para as duas ("restituição" × "custeio"), então não é certo que sejam o par atraso/reposição de uma mesma verba.
+- **Mesmo padrão aplicado ao custeio de alimentação (05/10):** 3018 = "Custeio Alimentação Restituição (Atraso)" (Vantagem) e 9018 = "Custeio Alimentação (Reposição)" (Desconto). Vale a mesma dúvida: se "Atraso"/"Reposição" descrevem bem verbas que são restituição × custeio.
+- **A confirmar com a área:** se os nomes estão coerentes com o uso real e qual rótulo é melhor (ex.: voltar a "Restituição…" e "Custeio…", como na lista original). Ver também 4.54 (regra de cálculo e INSS).
+
+### 4.56 🟡 Pendente — definir com a unidade a regra do Custeio de Alimentação (campo livre hoje) e sua relação com o INSS
+
+- **Estado (05/10):** "Custeio Alimentação Restituição (Atraso)" (3018, Vantagem) e "Custeio Alimentação (Reposição)" (9018, Desconto) foram criadas como **campo livre** (`valor_restituicao_custeio_alimentacao` e `valor_custeio_alimentacao`): o técnico digita o valor e a calculadora só o repassa. Não há fórmula nem valor pré-definido.
+- **A confirmar com a unidade:** (1) a fórmula do custeio de alimentação (percentual sobre algum valor? valor fixo por dia?); (2) se a restituição (Vantagem) também deve ficar fora da base do INSS Mensal — hoje ela entra automaticamente em "Outras Vantagens"; (3) se a 9018 ("custeio alimentação local de trabalho atraso") é de fato a contrapartida da 3018 ("restituição custeio alimentação").
+
+### 4.57 🟡 Pendente — validar com a área o modelo Atraso/Reposição do Piso Enfermagem e se o "Piso Enfermagem — Desconto" pode ser removido
+
+- **Estado (05/10):** "Piso Enfermagem — Dias" e "Piso Enfermagem — Meses" (antes só Vantagem, 3154) foram replicadas no modelo das demais verbas: "(Atraso)" = 3154, Vantagem; "(Reposição)" = 9154, Desconto. Mesma fórmula e mesma calculadora de cada variante (`Piso ÷ 30 × Dias` e `Piso × Nº de Meses`); as variantes "Meses" geram um lançamento por mês, com competência por mês. O `valor_piso` continua pré-preenchido pelo cabeçalho (PENF II/IV) nas quatro verbas (ver 4.28).
+- **Validar com a área (mesma lógica da pendência 4.52 para Vencimento Básico/Abono):** (1) se as quatro variantes (Dias e Meses × Atraso e Reposição) são mesmo necessárias e usadas; (2) se o valor do piso é o mesmo em todos os meses de um período (a variante "Meses" assume isso; o piso muda com vencimento/CH/reajuste); (3) ver também 4.51 (reposição não abate bases do INSS).
+- **"Piso Enfermagem — Desconto" (9154) mantida intocada**, a pedido, como campo livre (ver 4.29). **Conflito de código:** o 9154 identifica agora três verbas Desconto: "Piso Enfermagem — Dias (Reposição)", "Piso Enfermagem — Meses (Reposição)" e "Piso Enfermagem — Desconto".
+- **A confirmar com a área:** se a "Piso Enfermagem — Desconto" ainda é necessária ou pode ser **removida**, já que as reposições de Dias/Meses cobrem o mesmo código. Se puder sair, remover de `data/tabelas.json` e `calculadoras/factory.py` (a calculadora `piso_enfermagem_desconto.py` e o campo compartilhado `valor_piso` seguem em uso pelas demais verbas).
+
+### 4.58 🟡 Pendente — definir a regra do IPSEMG 13º (1549/7701), hoje campo livre, e ligar à pendência 4.32
+
+- **Atualização (06/10):** deixou de ser campo livre: `(13º + GIEFS 13º + Piso 13º) × 3,2%`; confirmação das bases na **4.65**.
+
+- **Estado (05/10):** "IPSEMG 13º Salário Restituição (Atraso)" (1549, Vantagem) e "IPSEMG 13º Salário (Reposição)" (7701, Desconto) foram criadas como **campo livre** (`valor_restituicao_ipsemg_13` e `valor_ipsemg_13`): o técnico digita o valor e a calculadora só o repassa. Mesmo padrão de nomes da 948/3018 (tema, "Restituição" e o tipo entre parênteses; ver 4.55).
+- **Relação com a 4.32:** a servidora disse que a 7701 tem "fórmula é a mesma" do desconto de IPSEMG (3,2%), mas a base de incidência provavelmente é a do 13º. Enquanto não houver resposta, o campo livre evita assumir uma base. Se a área confirmar que é o mesmo cálculo sobre a base do 13º, trocar o campo livre por uma calculadora com a base do 13º (`valor_13_salario` etc.) e alíquota de 3,2%; a 1549 seria a restituição correspondente.
+- **A confirmar com a área:** (1) fórmula e base do IPSEMG 13º (7701) e da restituição (1549); (2) se "IPSEMG 13º Salário (Reposição)" é um bom nome para "IPSEMG ASSIST. MED. 13º ATRASO"; (3) se a restituição (Vantagem) deve ficar fora da base do INSS Mensal (hoje entra automaticamente em "Outras Vantagens").
+
+### 4.60 🟡 Pendente — validar com a área o par IPSEMG Restituição (Atraso) 1411 / IPSEMG (Reposição) 7801
+
+- **Atualização (06/10):** o 13º saiu da base da calculadora (tem verba própria); bases em validação na **4.65**.
+
+- **Estado (05/10):** o antigo "Desconto de IPSEMG (3,2%)" (7801, Desconto) foi **renomeado para "IPSEMG (Reposição)"** e criada "IPSEMG Restituição (Atraso)" (1411, Vantagem). As duas usam a **mesma calculadora** (`calculadoras/ipsemg.py`: `(Venc. Básico + Grat. Fim Semana + Ab. Emergência + GIEFS + Ad. Noturno + GRS + 13º) × 3,2%`), por suposição de que a restituição devolve o mesmo valor que seria descontado. Os campos lidos do histórico (gratificação, adicional noturno, 13º) procuram só os lançamentos "(Atraso)" (ver 4.51).
+- **A confirmar com a área:** (1) se a restituição 1411 tem de fato a mesma fórmula e base do desconto; (2) se o nome "IPSEMG (Reposição)" não confunde, já que antes o nome trazia a alíquota (3,2%) — ver também 4.55; (3) se a restituição (Vantagem) deve ficar fora da base do INSS Mensal (hoje entra automaticamente em "Outras Vantagens"). Relacionada à 4.58 (IPSEMG 13º).
+- **Observação de numeração:** as pendências 4.37–4.50 listadas na seção 26.3 não têm cabeçalho próprio na seção 4; a pendência desta sessão que antes se chamava 4.50 foi renumerada para **4.59** para não colidir com a 4.50 ("Regras do piso") de lá. A 4.57 (modelo Atraso/Reposição do piso) complementa essa 4.50; a 4.59 complementa as 4.47 e 4.48.
+
+### 4.61 🟡 Pendente — validar com a área as restituições de INSS (408 e 548) e o efeito delas na base do INSS
+
+- **Estado (05/10):** "INSS Mensal (tabela progressiva)" (7808) virou **"INSS Mensal (Reposição)"** e "INSS sobre 13º Salário" (7708) virou **"INSS sobre 13º Salário (Reposição)"**; criadas "INSS Mensal Restituição (Atraso)" (408, Vantagem) e "INSS sobre 13º Salário Restituição (Atraso)" (548, Vantagem), cada uma com a **mesma calculadora** do desconto correspondente (por suposição de que a restituição devolve o valor que seria descontado). Nos nomes, o antigo "(tabela progressiva)" saiu (a fórmula continua na descrição do campo). O INSS sobre 13º segue com competência só por ano nas duas variantes.
+- **Efeito colateral a decidir (não alterado):** como "INSS Mensal Restituição (Atraso)" e "INSS sobre 13º Salário Restituição (Atraso)" são Vantagem, a soma automática de **"Outras Vantagens"** do INSS Mensal as inclui na base. Uma restituição de INSS dentro da base do próprio INSS provavelmente não está correta. Mesma situação das demais restituições (IPSEMG 1411/1549, aux. transporte 948, custeio de alimentação 3018). Ligada às 4.25, 4.27 e 4.51.
+- **A confirmar com a área:** (1) se a restituição usa a mesma tabela e fórmula do desconto (INSS Mensal e sobre 13º); (2) se as restituições devem ser excluídas da soma de "Outras Vantagens" (e, se sim, quais verbas de restituição entram na lista `NOMES_EXCLUIDOS_INSS` de `ui/selecao_verba.py`); (3) se os nomes sem "(tabela progressiva)" estão adequados (ver 4.55).
+
+### 4.62 🟡 Pendente — validar com a área as verbas de falta (839/7803) e a Perda Sexto Oitavo (7810)
+
+- **Estado (05/10):** "Faltas — Dias" (7803, Desconto) virou **"Faltas (Reposição)"** e foi criada "Faltas Restituição (Atraso)" (839, Vantagem), reaproveitando a mesma calculadora (`calculadoras/faltas_dias.py`: `(Venc. Básico + Ab. Emergência + GRS + Piso) ÷ 30 × Nº de Dias de Falta`) por suposição de que a restituição devolve o valor que seria descontado. "Perda Sexto/Oitavo" (7810, Desconto, `faltas_horas.py`) virou **"Perda Sexto Oitavo (Reposição)"** — registrada como reposição por ser débito (a lista da unidade traz o 7810 na coluna de reposição); não há par de Vantagem para ela na lista.
+- **A confirmar com a área:** (1) se a restituição de falta (839) usa a mesma fórmula e base do desconto (`Faltas — Dias`); (2) se a Perda Sexto Oitavo precisa de uma contrapartida em Vantagem (restituição) — a lista não traz; (3) a restituição (Vantagem) deve ficar fora da base do INSS Mensal? Ver 4.61; (4) a variante em horas (7810) e a em dias (7803) são verbas distintas na lista; confirmar que "Faltas (Reposição)" e "Perda Sexto Oitavo (Reposição)" não se confundem para quem escolhe a verba (ver 4.55).
+
+### 4.63 🟡 Pendente — validar com a área o par PMC (Atraso) 2961 / PMC (Reposição) 8961
+
+- **Estado (05/10):** "Plantão Médico Complementar (PMC)" (2961, Vantagem) foi renomeada para **"PMC (Atraso)"** e criada **"PMC (Reposição)"** (8961, Desconto, "REP. PLANTAO MEDICO COMPLEMENTAR"). As duas usam a mesma calculadora de **campo livre** (`calculadoras/plantao_medico_complementar.py`, campo `valor_pmc`): o técnico digita o valor e a calculadora só o repassa. Nomes escolhidos com base na sigla ("PMC"), sem "Plantão Médico Complementar" por extenso.
+- **A confirmar com a área:** (1) a regra de cálculo do PMC (hoje campo livre, sem fórmula); (2) se o nome abreviado "PMC" é claro para quem escolhe a verba (ver 4.55); (3) se a reposição 8961 usa o mesmo campo/valor da vantagem; (4) se o PMC (Vantagem) entra na base do INSS Mensal (hoje entra automaticamente em "Outras Vantagens").
+
+### 4.64 🟡 Pendente — confirmar com a área as verbas que ficaram sem o par de Atraso/Reposição
+
+- **Origem (05/10):** ao percorrer a lista da unidade (coluna "Vencimentos em atraso" × "Débitos – reposição"), algumas verbas do app **não têm a contrapartida** correspondente. Em parte é porque a verba não consta na lista da unidade, em parte porque a lista não traz o par. Precisa confirmar se é assim mesmo ou se falta criar o par.
+- **Verbas sem par e que não estão na lista da unidade (a confirmar se precisam de par):**
+  - **Hora Extra** (2094, Vantagem) — sem "(Atraso)"/"(Reposição)".
+  - **Aumento Salarial** (2400, Vantagem; compartilha o código com Vencimento Básico — Dias/Meses (Atraso), cuja reposição é o 7400) — sem reposição própria.
+  - **Licença Maternidade** (3200, Vantagem).
+  - **Férias Indenizadas** (1324, Vantagem).
+- **Verbas sem par já registradas em outras pendências (só referência, sem decisão nova aqui):**
+  - **GRS — 13º Salário** (774, Vantagem) e **GRS — Desconto de Horas** (7820, Desconto) — ver 4.59.
+  - **Piso Enfermagem — Desconto** (9154, Desconto; código duplicado com as reposições do piso) — ver 4.57.
+  - **Devolução Custeio Ajuda de Custo** (8070, Desconto; código duplicado com "Ajuda de Custo Variável (Reposição)") — ver 4.53.
+  - **Perda Sexto Oitavo (Reposição)** (7810, Desconto) — sem par de Vantagem na lista da unidade — ver 4.62.
+  - **IPSEMG Filho 21 a 39 anos** (sem código, Desconto) — ver 4.31 e 26.3.
+- **Pares que só existem como Restituição × Reposição (não é erro, só registrar):** Faltas (839/7803), INSS Mensal (408/7808), INSS sobre 13º (548/7708), IPSEMG (1411/7801), IPSEMG 13º (1549/7701), Desconto Auxílio Transporte (948/8849) e Custeio Alimentação (3018/9018). Nesses casos o "(Atraso)" é uma restituição de desconto e o "(Reposição)" é o próprio desconto (ver 4.55).
+- **A confirmar com a área:** (1) para as quatro verbas sem par e fora da lista (Hora Extra, Aumento Salarial, Licença Maternidade, Férias Indenizadas), se precisam das variantes "(Atraso)" e "(Reposição)" e com quais códigos; (2) se as demais ficam sem par de propósito (ligações acima).
+
+### 4.65 🟡 Pendente — área conferir as bases de cálculo do IPSEMG (mensal e 13º) e demais regras da Lei 25.143/2025
+
+- **Estado (06/10, commit `4140063`):** regras implementadas a partir da conversa com a Leud (material em `gestao/ipsemg/`) e da Lei 25.143/2025 (art. 6º), de forma simplificada:
+  - **IPSEMG mensal do titular (1411/7801) e dependentes 3,2% (816/8116)** — `calculadoras/ipsemg.py`: `(Venc. Básico + Grat. Fim Semana + Ab. Emergência + GIEFS + Ad. Noturno + GRS) × 3,2%`, **sem o 13º** (a área disse que o 13º tem verba própria). A 816/8116 reaproveita a mesma calculadora (cônjuge, pais e irmãos dependentes), um lançamento por dependente.
+  - **IPSEMG 13º (1549/7701)** — `calculadoras/ipsemg_13.py`: `(13º + GIEFS 13º + Piso 13º) × 3,2%`; os três campos são pré-preenchidos do histórico e editáveis.
+  - **Filhos (1419/9619 menor de 21; 815/8115 de 21 a 39)** — campo editável com R$ 60 / R$ 90 como default e help com a regra geral por filho.
+- **A confirmar com a área — base do IPSEMG mensal (1411/7801 e 816/8116):**
+  1. Se a base está completa. A lei define remuneração como vencimentos, adicionais, gratificações, vantagens permanentes e hora extra (excluídas só as indenizatórias — ajuda de custo, auxílio-transporte, vale-alimentação etc., §9º). A base atual **não inclui** Hora Extra, Piso Enfermagem, 1/3 de Férias, Aumento Salarial nem PMC: confirmar se alguma delas deve entrar.
+  2. Se, para cônjuge, pais e irmãos (816/8116), a base é a remuneração do **titular**.
+  3. Se, no mês de atraso, a base deve ser a da competência do lançamento.
+- **A confirmar com a área — base do IPSEMG 13º (1549/7701):**
+  4. Se o **Piso 13º** entra mesmo na base (a Leud disse "piso 13º se tiver, mas piso é a parte") ou se tem verba própria de IPSEMG.
+  5. Se o desconto do 13º tem **mínimo (R$ 60) e máximo (R$ 500)** ou se é só 3,2% direto (hoje, só 3,2%).
+  6. Se a base do 13º inclui outras verbas além de 13º, GIEFS 13º e Piso 13º.
+- **Regras da lei não aplicadas (a validar se precisam entrar):** mínimo de R$ 60 e máximo de R$ 500 por beneficiário (§1º); adicional de 1% para 59 anos ou mais, limitado a R$ 500 (§3º); regra de renda baixa, até 2 salários mínimos (§5º a §7º: filho menor de 21 isento, filho de 21 a 39 com 3,2% limitado a R$ 90); valores fixos reajustados pela revisão geral (§4º); maior vínculo como base (§8º); dependentes com deficiência. A memória de cálculo do titular indicava essa ressalva (removida depois por ajuste manual).
+- **Outras dúvidas:** se o valor fixo dos filhos menores de 21 está dentro do teto de R$ 500 do titular (§2º); nome do código 9519 (aparece ora como filho menor de 21, ora como "filho 21 a 39").
+- **Relação com outras pendências:** substitui o escopo de **4.31** (IPSEMG Filho, agora 815/8115), **4.32/4.49/4.58** (IPSEMG 13º) e **4.33** (dependente) no que foi implementado; **4.60** e **4.61** seguem valendo (restituição como Vantagem entrando em "Outras Vantagens" do INSS Mensal).
+
+### 4.66 🟡 Pendente — definir como vincular a nova consulta de dados funcionais (servidores inativos/encerrados) ao cabeçalho
+
+- **Atualização (09/10):** a importação com mesclagem das duas abas e a gravação de um registro por contrato foram implementadas (seção **29.4**); a escolha do contrato no cabeçalho é a segunda implementação (**29.5**).
+
+- **Contexto (07/10):** a consulta anterior trazia em sua maioria servidores **ativos**, mas os técnicos pagam principalmente servidores **inativos ou com contrato encerrado**. Foi carregada uma nova consulta em `data/dados_funcionais_calculadora_verbas.csv` (arquivo ainda **sem versionar**). Análise completa e tentativa de implementação (revertida) na seção 28.
+- **Situação atual:** com o CSV novo, a importação **falha** (cabeçalho "Data Início" com acento × "Data Inicio" exigido; MASP com `/` antes do dígito verificador; 2 linhas com 12 campos, ver 28.1). O código voltou ao estado do último commit, sem nenhuma adaptação.
+- **A decidir:** (1) a base passa a ter só inativos/encerrados ou une com a consulta antiga de ativos; (2) filtrar a consulta por carreira (28.4); (3) estratégia de vinculação do vínculo (MASP + admissão) com seus períodos (28.3); (4) o que pedir à equipe que mantém a consulta (28.5). Relacionada às **4.11** (unicidade de `masp_admissao`) e **4.36** (atualização da base).
 
 ---
 
@@ -731,13 +863,9 @@ Observações do levantamento:
 streamlit run app.py
 ```
 
-Dependências: `streamlit`, `reportlab`, `pandas`, `supabase` (ver `requirements.txt`)
+Dependências: ver `requirements.txt`.
 
-Para reimportar/atualizar os dados dos servidores no Supabase (requer `.streamlit/secrets.toml` com `[supabase_admin]`):
-
-```bash
-python scripts/populate_servidores.py
-```
+Para importar ou atualizar a base de servidores, use o painel "Base de servidores" na própria tela ("Importar base").
 
 ---
 
@@ -1001,7 +1129,7 @@ Levantadas pelo usuário após o app já publicado — ver detalhes em 4.7 a 4.1
 ### 14.7 ✅ Concluído (19/08) — README.md atualizado
 
 - Entrypoint corrigido para `main.py` (antes mandava rodar `app.py`, já removido).
-- Lista completa das 24 verbas com nomes atuais (antes faltavam Piso 13º, GRS 13º, GRS — Meses, Licença Maternidade).
+- Lista das 24 verbas (na época; hoje são 71 registradas) com nomes atuais (antes faltavam Piso 13º, GRS 13º, GRS — Meses, Licença Maternidade).
 - Nova seção com o link da aplicação publicada: `https://calculadora-verbas-fhemig.streamlit.app/`.
 - Instalação via `pip install -r requirements.txt` (antes só mandava instalar `streamlit`).
 - Seção "Próximos passos" desatualizada substituída por ponteiro para `contexto.md`/`duvidas.md`.
@@ -1383,6 +1511,7 @@ Usuário testou o fluxo completo manualmente pelo navegador: pedido de reset pel
 - **Nome escolhido:** "Vencimento Básico — Dias", seguindo o padrão já usado por outras verbas fracionadas por dia (GRS — Dias, GIEFS — Dias).
 - **Cuidado tomado:** o campo `vencimento_basico` usado como input direto em todas as outras calculadoras continua vindo do cabeçalho normalmente — a nova verba não interfere nesse pré-preenchimento.
 - **Risco identificado e não resolvido:** possível dupla contagem do vencimento básico na base da INSS Mensal se as duas verbas forem calculadas na mesma sessão — ver pendência **4.25** (nova) e seção 6.
+- **Atualização (02/10):** a verba foi renomeada para "Vencimento Básico — Dias (Atraso)" (2400, Vantagem) e ganhou a contrapartida "Vencimento Básico — Dias (Reposição)" (7400, Desconto — pagamento a maior), com a mesma fórmula e a mesma calculadora. Primeira de uma série de reposições (lista de verbas em atraso × débitos-reposição da unidade): cada vantagem em atraso ganha um desconto de reposição com o código da coluna "Débitos".
 
 ### 22.3 ✅ Concluído — Nova verba independente "Abono de Emergência — Dias" (2435)
 
@@ -1499,3 +1628,465 @@ Usuário testou o fluxo completo manualmente pelo navegador: pedido de reset pel
 - **4.32** (nova) — "IPSEMG Assist. Méd. 13º Salário" (7701): a servidora disse que "a fórmula é a mesma" do "Desconto de IPSEMG (3,2%)" já implementado, mas não ficou claro se é a mesma verba (só que sobre a base do 13º) ou uma verba distinta que compartilha a fórmula. Nada implementado.
 - **4.33** (nova) — "Desconto de IPSEMG para dependente": mencionado pela servidora sem detalhamento — não está claro se é uma das verbas já citadas/previstas ou uma verba própria, nem qual seria o cálculo. Nada implementado, precisa de mais informação antes de qualquer ação.
 
+---
+
+## 24. Plano de desenvolvimento — sessão 30/09
+
+> **Motivação:** acesso via Streamlit Community Cloud instável. Avaliada (com Claude) a viabilidade de empacotar a aplicação como executável Windows local (PyInstaller), que sobe um servidor Streamlit em `localhost` e abre o navegador — sem depender do hosting na nuvem.
+
+### 24.1 ✅ Concluído — Esqueleto do build PyInstaller (`desktop/`)
+
+- **Criado `desktop/launcher.py`:** ponto de entrada do `.exe`. Sobe o Streamlit via API interna (`streamlit.web.cli`), escolhe porta livre automaticamente e abre o navegador padrão em `localhost`.
+- **Criado `desktop/calculadora.spec`:** spec do PyInstaller — empacota `app.py`, `ui/`, `data/`, `calculadoras/`, `utils/`, `assets/` e `.streamlit/config.toml` dentro do `.exe`. Ícone precisa ser convertido pra `.ico` antes do build (passo 3 em `desktop/build_exe.md`).
+- **`pyinstaller` adicionado ao `requirements.txt`:** o `desktop/requirements-build.txt` (que era `requirements.txt` + `pyinstaller`) foi removido; o build usa `pip install -r requirements.txt`.
+- **Criado `desktop/build_exe.md`** (movido de `docs/`; reescrito em 30/09 — ver 24.6): passo a passo completo de build (precisa rodar em **Windows**, não no WSL/Linux — PyInstaller gera binário pra a plataforma onde roda), preparação da pasta de distribuição e problemas comuns.
+- **`.gitignore` atualizado:** `build/`, `dist/`, `venv-build/` (legado), `desktop/*.ico` — artefatos de build não entram no repositório.
+
+### 24.2 ⚠️ Decisão de segurança (SUPERADA no mesmo dia) — `secrets.toml` NÃO vai dentro do `.exe`
+
+> **Atualização:** o responsável pelo projeto decidiu depois **empacotar** o `secrets.toml` dentro do `.exe` (commit `34843b6`). O texto abaixo registra o raciocínio original e o risco, que **continua valendo** — ver 24.4 e pendência 4.34.
+
+- **Problema identificado:** `.streamlit/secrets.toml` tem a chave admin do Supabase (`supabase_admin`) e a senha SMTP. Um `.exe` do PyInstaller é trivialmente extraível (7-zip, `pyinstxtractor`), então qualquer coisa embutida nele deve ser tratada como pública.
+- **Decisão:** o build **não** empacota `secrets.toml`. Em vez disso, `launcher.py` aponta `STREAMLIT_SECRETS_FILES` pra um `.streamlit/secrets.toml` que precisa existir **ao lado do `.exe`** (não dentro dele) — se não existir, o launcher avisa e encerra.
+- **Consequência prática, ainda não resolvida:** cada pessoa que for rodar o `.exe` precisa receber esse `secrets.toml` por canal separado e confiável — não escala pra "qualquer um baixa o exe". Ver pendência **4.34**.
+
+### 24.3 ✅ Concluído (30/09) — Build corrigido no Windows
+
+- **Build executado no Windows** e iterado até o `.exe` subir (commit `34843b6`, `3d3a7c7`): `SPECPATH` no lugar de `__file__` (não existe em `.spec`), `copy_metadata` de streamlit/supabase (evita `PackageNotFoundError`), `collect_data_files("tzdata")`, `collect_submodules("reportlab")` e stdlib usada só pelo código da app (que entra como dado) em `hiddenimports`.
+- **Erro `No such component directory ...streamlit_cookies_controller\frontend\build`:** o pacote tem frontend próprio (HTML/JS) que o PyInstaller não empacota sozinho. Corrigido com `collect_data_files("streamlit_cookies_controller")` no `calculadora.spec`.
+- **`secrets.toml` agora é empacotado** (build aborta se não existir em `.streamlit/`); um `secrets.toml` ao lado do `.exe` tem prioridade sobre o embutido (`localizar_secrets` em `launcher.py`).
+
+### 24.4 ✅ Concluído (30/09) — Experiência do usuário final no `.exe`
+
+- **Janela de app sem barra de endereço:** `launcher.py` abre `chrome --app=URL` (fallback: Edge; fallback final: navegador padrão) com perfil temporário (`--user-data-dir`). Fechar a janela encerra o servidor (`os._exit(0)` após o `wait()` do processo do navegador). Ordem de busca: **Chrome → Edge → `webbrowser`**.
+- **Console escondido:** `console=False` no spec. Como sem console `stdout/stderr/stdin` são `None` (quebra o Streamlit e o `print`/`input`), o launcher redireciona a saída para `%LOCALAPPDATA%\CalculadoraFhemig\app.log` (`redirecionar_saida_para_log`, só no `.exe`) e mostra erros por caixa de diálogo do Windows (`mostrar_erro`, via `ctypes`).
+- ⚠️ **Não testado após essas duas mudanças** (feitas depois do último build testado pelo usuário): rebuild com `--clean` e teste ainda pendentes — ver 4.35.
+
+### 24.5 ✅ Concluído (30/09) — Reset de senha por **código** (em vez de só link)
+
+- **Problema:** o link do e-mail (`url_base/?token_reset=...`) abre o navegador comum, exige o app já aberto e aponta para `localhost:8501` fixo (o launcher pode usar outra porta). Protocolo próprio (`calculadora-fhemig://`) descartado — Gmail/Outlook removem links não-http.
+- **Fluxo novo:** e-mail traz um **código `XXXXX-XXXXX`** (10 caracteres, alfabeto sem `I/O/0/1`); o usuário volta à janela do app, em "Esqueci minha senha" informa **e-mail + código + nova senha**. O link continua no e-mail como alternativa (versão web).
+- `data/provedor_usuarios.py`: `_gerar_codigo_redefinicao()`, `normalizar_codigo()` (aceita hífen/espaço/minúscula), `validar_codigo_redefinicao(email, codigo)` (**código só vale para o usuário daquele e-mail** — o que torna seguro um código curto) e novo texto do e-mail. `redefinir_senha`/`validar_token_redefinicao` inalterados.
+- `ui/login.py`: expander "Esqueci minha senha" com 2 passos (solicitar código / informar código); `MAX_TENTATIVAS_CODIGO = 5` por sessão.
+- **Sem migração de banco:** o código é gravado na própria coluna `token` (PK) de `redefinicoes_senha`. Tokens longos antigos ainda funcionam pelo link, mas não pelo campo de código.
+- ⚠️ Só sintaxe e normalização foram verificadas localmente; **fluxo ponta a ponta (Supabase + SMTP) não testado**.
+
+### 24.6 ✅ Concluído (30/09) — Documentação do build
+
+- `desktop/build_exe.md` **reescrito** para o modelo atual (secrets embutido, janela de app, sem console, log em `%LOCALAPPDATA%`, `--clean --noconfirm`, o que zipar, aviso de segurança, problemas comuns).
+
+### 24.7 🟡 Pendências para a próxima sessão
+
+- **4.34** (em aberto, **agravada**) — com o `secrets.toml` embutido, qualquer pessoa que receba o `.exe` extrai a chave **admin (`service_role`) do Supabase** e a senha SMTP. Decidir antes de distribuir além de um grupo pequeno e de confiança: credenciais de permissão restrita (ex.: chave publishable + RLS, ou uma camada intermediária) e, se for o caso, **rotacionar** a chave/senha atuais. Relacionada à pendência já registrada de remoção pontual de credencial do histórico do Git (commit `9594e39`).
+- **4.35** (atualizada) — **rebuild com `--clean` e teste** no Windows (e idealmente numa VM limpa) após as mudanças de 24.4 e 24.5: janela sem console abre? fechar encerra o processo? login, **reset por código**, geração de PDF e persistência (Supabase) funcionam? Em caso de falha, ver `app.log`.
+- **4.36** — avaliar assinatura digital do `.exe` (custo + processo) p/ evitar o SmartScreen; hoje o plano é orientar os usuários a ignorar o aviso.
+- **4.37** (nova) — **sem Chrome nem Edge**, o launcher cai no navegador padrão e **fechar a aba não encerra o servidor** (agora invisível, sem console). Sugestão: caixa de diálogo avisando e encerrar, ou encerramento automático por inatividade.
+- **4.38** (nova) — **login não persiste entre aberturas** do `.exe`: o perfil temporário do navegador (e o cookie de sessão) é apagado ao fechar a janela. Se a persistência deve sobreviver, trocar por pasta fixa em `%LOCALAPPDATA%\CalculadoraFhemig`.
+- **4.39** (nova) — limite de tentativas do código de reset é **só por sessão** (reabrir o app zera). Limite real exige coluna `tentativas` em `redefinicoes_senha` (migração manual no Supabase). Risco prático baixo (código + e-mail + ~10¹⁵ combinações), mas não é à prova de script.
+- **4.40** (nova) — `app.log` cresce sem limite (modo append); considerar rotação. E `url_base` no `secrets.toml` é `http://localhost:8501`, inútil para o link do e-mail no `.exe` — avaliar remover o link do e-mail no build desktop.
+- Demais pendências de calculadoras/verbas das sessões anteriores continuam em aberto e não têm relação com esta frente: **4.21** a **4.33**.
+
+
+---
+
+## 25. Plano de desenvolvimento — sessão 01/10
+
+### 25.1 ✅ Concluído — Fim do login e do Supabase; SQLite local no `.exe`
+
+- **Motivação:** o `.exe` falhava nas redes das unidades (`httpx.ConnectTimeout`/`ProxyError 504` ao Supabase): saída direta bloqueada, proxy corporativo (PAC + NTLM, e redes diferentes por unidade). Diagnóstico completo em conversa: o login só existia para salvar o histórico, e a tabela `servidores` também dependia da rede.
+- **Decisão:** abandonar login, Supabase e SMTP. Histórico e base de servidores passam a viver num **SQLite local** (`%LOCALAPPDATA%\CalculadoraFhemig\calculadora.db`, um por usuário do Windows). Funciona sem rede/proxy e o `.exe` **não embute mais credenciais** (resolve também a pendência 4.34).
+- **`data/armazenamento_local.py` (novo):** conexão + esquema (`servidores`, `analise_ativa` com linha única, `meta`). `CALCULADORA_DB` sobrescreve o caminho (testes).
+- **`data/provedor_servidores.py`:** `ProvedorServidoresLocal` (substitui `ProvedorServidoresSupabase`) — `buscar_servidor` (mesmo formato de retorno, nível romano→arábico, **sem cache** pois a base pode ser reimportada), `info_base` e `importar_planilha` (CSV ou XLSX; substitui a base inteira numa transação; valida as 11 colunas obrigatórias; ignora linhas sem MASP/admissão e zera datas inválidas, informando a contagem).
+- **`data/provedor_analises.py`:** agora grava/lê a análise ativa no SQLite, sem `usuario_id`. `app.py` só grava quando o conteúdo muda.
+- **`ui/base_servidores.py` (novo):** painel "Base de servidores" (situação + upload + "Importar base"), aberto sozinho quando não há base.
+- **Removidos:** `ui/login.py`, `data/provedor_usuarios.py`, dependências `supabase`, `bcrypt`, `streamlit-cookies-controller`; no `launcher.py` o `secrets.toml` e toda a lógica de proxy/Px (experimento da mesma sessão, funcionou nas redes PRODEMGE mas não numa unidade — e deixou de ser necessário). `calculadora.spec` sem `secrets.toml`; `openpyxl` e `sqlite3` em hiddenimports. `requirements.txt` enxuto (+`openpyxl`).
+- **Testado (fora do `.exe`):** provedores com CSV/XLSX de exemplo, rollback com planilha inválida, e `app.py` via `AppTest` (busca → preenchimento → persistência → restauração em nova sessão).
+- **Fluxo mensal:** gerar a planilha (ideal: só os servidores da unidade), enviar à unidade, importar pelo painel — sem novo build. Documentado em `desktop/build_exe.md`.
+
+### 25.2 🟡 Pendências
+
+- **4.35** (atualizada) — rebuild com `--clean` e teste do `.exe` numa máquina de unidade: abrir, importar planilha `.csv`/`.xlsx`, buscar servidor, gerar PDF, fechar e reabrir (análise restaurada).
+- **4.41** ✅ Resolvido (17/12, script removido) — `scripts/populate_servidores.py` ficou obsoleto (envia para o Supabase). Remover ou transformar em gerador da planilha mensal por unidade.
+- **4.42** (nova) — a **versão web (Streamlit Cloud) deixa de fazer sentido** nesta base de código: com SQLite local, todos os visitantes compartilhariam a mesma análise/base no servidor. Se a web continuar, manter um branch separado com login.
+- **4.43** (nova) — planilha de servidores = dados pessoais (LGPD): definir canal e quem pode receber; o `.db` local não é criptografado.
+- **4.36** a **4.40** — as de login/e-mail/cookie (4.38, 4.39 e o link de e-mail em 4.40) ficam **sem objeto**; 4.37 (sem Chrome/Edge) e a rotação do `app.log` continuam valendo.
+- **Credenciais antigas:** a chave admin do Supabase e a senha SMTP já circularam em `.exe` anteriores e a senha do proxy foi colada em conversa — considerar **rotacionar** todas.
+
+---
+
+## 26. Retorno da reunião com a unidade HEM (Hospital Eduardo de Menezes) — pendências resolvidas e em aberto
+
+> Registro, a pedido do usuário, da lista de itens tratados a partir da última reunião do projeto com a unidade HEM. Os itens "resolvidos" foram implementados e testados no app (via `AppTest`, fora do `.exe`); o **`.exe` ainda precisa de novo build** para trazê-los (pendência **4.35**). O projeto será retomado a partir das pendências da seção 26.3.
+
+### 26.1 ✅ Resolvidas — regras de negócio e interface
+
+- **Ajuda de Custo dividida em duas verbas** (antes: "Ajuda de Custo Mensal"). Mesma fórmula (**Valor Diário × Dias Trabalhados**):
+  - **Ajuda de Custo Fixa — código 3198:** valor diário pré-preenchido com **R$ 50,00** (editável).
+  - **Ajuda de Custo Variável — código 2070:** valor diário em **campo aberto** (começa em R$ 0,00).
+  - Implementação: `calculadoras/ajuda_custo.py` com base comum e duas subclasses; **cada parcela tem o próprio campo** (`ajuda_custo_fixa_diario` / `ajuda_custo_variavel_diario`) para o valor digitado numa não vazar para a outra e o default de R$ 50,00 não se perder. Default da fixa em `ui/selecao_verba.py`. O nome antigo "Ajuda de Custo Mensal" foi removido por completo (o histórico agora é SQLite, criado em 01/10: nenhum usuário tem esse nome salvo).
+  - **Interpretações adotadas:** a base da "Devolução Custeio Ajuda de Custo" (ver renomeação abaixo) é a **soma de todos os lançamentos** de Fixa e Variável no histórico, não só o último de cada (definido pelo usuário); e **ambas as parcelas ficam fora** da soma de "Outras Vantagens" do INSS Mensal (`NOMES_EXCLUIDOS_INSS`), como a ajuda de custo já era (decisão minha, não confirmada com a unidade).
+- **GIEFS — Meses:** removido o campo de meses; ficou só o campo aberto "Valor da GIEFS (R$)" e o resultado é o próprio valor lançado (`calculadoras/giefs_meses.py`). O nome "GIEFS — Meses" já não descreve a verba — avaliar renomear. As demais GIEFS não mudaram (Dias: valor + dias; 13º: valor + meses, ÷12; 1/3 de Férias: valor).
+- **Aumento Salarial — reajuste acumulado:** em **2024** aplica as duas alíquotas em sequência (**composto**: 4,62% de 2024 e depois 5,40% de 2026 sobre o valor já reajustado); em **2026** aplica só a de 2026. O resultado continua sendo só o valor do aumento (novo valor − atual). Ex.: R$ 2.000,00 → 2024: **R$ 205,39**; 2026: **R$ 108,00**. Composição (e não soma das alíquotas) escolhida pelo usuário. A regra é dirigida pela tabela `tabela_reajustes` do `tabelas.json`: o ano escolhido **e todos os posteriores** entram (`ProvedorDadosFhemig.obter_reajustes_a_partir_de`) — um reajuste de 2027 passaria a valer sozinho. A explicação da regra ficou no balão (`help`) do campo, que agora tem chave própria **`ano_referencia_aumento`** em `CONFIG_CAMPOS` (o `ano_referencia` continua compartilhado pelos INSS).
+- **Select de verbas em ordem alfabética** (ignora acentos e maiúsculas).
+- **Filtro "Tipo de verba" antes do select:** Todas (padrão) / Vantagens / Descontos (`FILTROS_TIPO_VERBA` em `ui/selecao_verba.py`). Só encurta a lista; se a verba selecionada não pertencer ao tipo escolhido, o select volta ao placeholder.
+- **Connection timeout error:** resolvido pela refatoração para app e banco locais — ver seção **25.1**.
+
+### 26.2 ✅ Resolvidas — códigos e nomes das verbas (`data/tabelas.json`)
+
+| Verba | Código antigo | Código novo |
+|---|---|---|
+| Aumento Salarial (AS) | `----` | **2400** |
+| Ajuda de Custo Fixa | — (nova) | **3198** |
+| Ajuda de Custo Variável | 2070 (era "Mensal") | **2070** |
+| Gratificação de Final de Semana (GFS) | 416 | **2416** |
+| Adicional Noturno (AN) | 773 | **2773** |
+| Hora Extra (HE) | 2412 | **2094** |
+| Licença Maternidade (LM) | 1200 | **3200** |
+| Piso Enfermagem — Dias / Meses | 3154 | **3154** (já estava assim) |
+| 13º Salário | 491 | **2491** |
+| GIEFS — 13º Salário | 417 | **3171** |
+| Piso Enfermagem — 13º Salário | 1164 | **3164** |
+| GIEFS — Dias | 417 | **2417** |
+| GIEFS — Meses | 417 | **2417** |
+| GRS — Dias | 774 | **2774** |
+| GRS — Meses | 774 | **2774** |
+| 1/3 de Férias | 492 | **2492** |
+| GIEFS — 1/3 de Férias | 3242 | **3242** (já estava assim) |
+| Férias Indenizadas | 2432 | **1324** |
+| Faltas — Dias | 7811 | **7803** |
+| Desconto de IPSEMG (3,2%) | 7700 | **7801** |
+
+**Renomeações (o registro em `calculadoras/factory.py` acompanha o nome):**
+- "Desconto de Ajuda de Custo" → **"Devolução Custeio Ajuda de Custo"**, código 9018 → **8070**.
+- "Faltas — Horas" → **"Perda Sexto/Oitavo"** (código 7810, inalterado). Isso resolve a pendência **4.30** (o nome agora segue a verba 7810 PERDA SEXTO/OITAVO).
+
+**Observações:**
+- "Verba Aumento Salarial: 2400" e "AS: 2400" da lista eram o mesmo item. O código 2400 é igual ao de "Vencimento Básico — Dias"; foi aplicado como informado pela unidade.
+- **Itens já salvos no histórico guardam nome e código da época do lançamento** — continuam aparecendo com o nome/código antigo (inclusive no PDF) até serem lançados de novo.
+- **Não alteradas porque não constavam na lista:** Piso Enfermagem — Desconto (9154), GRS — 13º Salário (774), GRS — Desconto de Horas (7820), IPSEMG Filho (`----`).
+
+### 26.3 🟡 Pendentes (a retomar)
+
+Todas ainda sem definição de regra/detalhamento pela unidade (marcadas com "???" na lista original).
+
+- **4.44** (nova) — **Código de verba "atual" — corrigir para as atrasadas.** Sem detalhamento; ligar à observação da unidade sobre "código das verbas em atraso" (ver `gestao/feedback_servidores.md`, "Código das verbas"): confirmar se as verbas lançadas em atraso usam código diferente das do mês corrente e, se sim, como a calculadora deve escolher (por competência? por seleção do técnico?).
+- **4.45** (nova) — **Competência:** avaliar se é possível abrir **mais de um campo de competência** durante o preenchimento (hoje há um mês/ano único por item — ver `_render_competencia` em `ui/selecao_verba.py`). Ligado à 4.44 se a competência passar a definir o código.
+- **4.46** (nova) — **Conferir os valores dos cargos.** `tabela_cargos` em `data/tabelas.json` tem hoje só **4 registros** (PENF 2/4, TOS 1, AGAS 1, 40 h). A migração para o Supabase prevista na **4.21** fica **sem objeto** (Supabase abandonado — seção 25); o que resta é validar os valores com a unidade e **completar a tabela local**.
+- **4.47** (nova) — **GRS — Desconto de Horas (7820):** definir o ponto em aberto (a lista original não detalha). Hoje: `(valor_grs ÷ carga_horária_mensal) × horas de falta`.
+- **4.48** (nova) — **GRS — 13º Salário:** avaliar **remover a verba** (hoje código 774, entra em `NOMES_EXCLUIDOS_INSS`, competência só por ano, usada na base do INSS sobre 13º). Se remover: tirar de `tabelas.json`, `factory.py`, `__init__`, README e das listas em `ui/selecao_verba.py`.
+- **4.49** (atualiza a **4.32**) — **Desconto de IPSEMG sobre o 13º (código 7701):** a unidade indicou que **incide sobre GIEFS 13º, 13º e Piso 13º** — falta confirmar fórmula e alíquota (igual ao 3,2% do mensal?) e se vira verba própria; nada implementado.
+- **4.50** (nova) — **Regras do piso:** consolidar com a unidade. Reúne as pendências antigas **4.26** (interpretações de Piso — Dias/Meses), **4.28** (vínculo do valor do piso com o vencimento básico) e **4.29** (Desconto 9154 sobre o mesmo `valor_piso`).
+
+### 26.4 Atualização do status de pendências anteriores
+
+- **4.30** — ✅ resolvida: "Faltas — Horas" renomeada para "Perda Sexto/Oitavo" (7810).
+- **4.21** — ❎ sem objeto (Supabase abandonado); substituída pela **4.46**.
+- **4.22** (modularizar a restauração da análise do `app.py`) — segue em aberto, agora com `ProvedorAnalises.carregar()` sem `usuario_id`.
+- **4.23**, **4.34**, **4.38**, **4.39** e o link de e-mail da **4.40** — ❎ sem objeto (login/Supabase/SMTP removidos — seção 25).
+- **4.35** (rebuild e teste do `.exe`) — **segue em aberto e agora cobre também** as mudanças desta seção (filtro de tipo, ajuda de custo, aumento salarial, códigos).
+- **4.25**, **4.27** (revisão da base do INSS Mensal), **4.31** (código/fórmula do IPSEMG Filho), **4.33** (IPSEMG de dependente), **4.36**, **4.37**, **4.41**, **4.42**, **4.43** — inalteradas.
+
+## 27. Sessão 02/10 — competência por mês, tabela de cargos/piso e reposições das verbas em atraso
+
+### 27.1 ✅ Concluído — Competência mês a mês nas verbas "Meses"
+
+- Em `ui/selecao_verba.py`, as verbas listadas em `VERBAS_COMPETENCIA_POR_MES` (valor mensal fixo), com `numero_meses > 1`, abrem um seletor de mês/ano por mês de direito (sugestão de meses consecutivos; mudar um mês reajusta os seguintes). "Adicionar à lista" gera **um lançamento por mês**, com valor dividido igualmente (a última parcela absorve os centavos) e memória de cálculo com a competência. Meses repetidos bloqueiam o botão.
+- Hoje a lista contém: GRS — Meses (Atraso/Reposição), Vencimento Básico — Meses (Atraso/Reposição), Abono de Emergência — Meses (Atraso/Reposição) e Piso Enfermagem — Meses (Atraso/Reposição). **GIEFS — Meses fica de fora** (o valor muda de mês a mês). Os 13º não usam isso (competência só por ano).
+
+### 27.2 ✅ Concluído — Tabela de cargos e piso de enfermagem pré-preenchido
+
+- `tabela_cargos` (`data/tabelas.json`) substituída pela tabela de 20 linhas (TOS, PENF, AGAS e MED; níveis em arábico). PENF nível II/IV (CH 30 e 40) ganharam `piso_enfermagem`, que pré-preenche `valor_piso` em todas as verbas de piso. Detalhes e regra da planilha de verificação do piso na pendência resolvida **4.28**.
+
+### 27.3 ✅ Concluído — Reposições das verbas em atraso (lista da unidade)
+
+Cada vantagem "em atraso" da lista ganhou o desconto de "reposição" correspondente, mantendo os códigos oficiais e renomeando as duas verbas para "(Atraso)" e "(Reposição)". Em geral, mesma fórmula e mesma calculadora (só mudam tipo e código em `data/tabelas.json`).
+
+| Verba | Atraso (Vantagem) | Reposição (Desconto) | Observação |
+|---|---|---|---|
+| Vencimento Básico — Dias | 2400 | 7400 | |
+| Vencimento Básico — Meses (nova) | 2400 | 7400 | ver 4.52 |
+| 13º Salário | 2491 | 7491 | ver 4.51 |
+| Piso Enfermagem — 13º Salário | 3164 | 9164 | |
+| Piso Enfermagem — Dias e Meses | 3154 | 9154 | **9154 duplicado** com "Piso Enfermagem — Desconto" (mantida intocada); ver 4.57 |
+| GIEFS — 13º Salário | 3171 | 9171 | ver 4.51 |
+| 1/3 de Férias | 2492 | 7492 | |
+| GIEFS — 1/3 de Férias | 3242 | 9242 | |
+| GIEFS — Dias e Meses | 2417 | 5812 | mesmo código nas duas variantes |
+| GRS — Dias e Meses | 2774 | 7774 | |
+| Gratificação de Final de Semana | 2416 | 7416 | ver 4.51 |
+| Adicional Noturno | 2773 | 7773 | ver 4.51 |
+| Abono de Emergência — Dias | 2435 | 7435 | |
+| Abono de Emergência — Meses (nova) | 2435 | 7435 | ver 4.52 |
+| Ajuda de Custo Fixa | 3198 | 9198 | ver 4.53 |
+| Ajuda de Custo Variável | 2070 | 8070 | **8070 duplicado** com a Devolução Custeio — ver 4.53 |
+| Auxílio Transporte (nova, campo livre) | 2979 | 7979 | ver 4.54 |
+| Desconto Auxílio Transporte Restituição (Atraso) / Desconto Auxílio Transporte (Reposição) (novas, campo livre) | 948 | 8849 | linhas distintas da tabela da unidade (não são a mesma verba em atraso e reposição); ver 4.54 e 4.55 |
+| Custeio Alimentação Restituição (Atraso) / Custeio Alimentação (Reposição) (novas, campo livre) | 3018 | 9018 | mesmo padrão de nomes das verbas 948/8849; ver 4.55 e 4.56 |
+| IPSEMG 13º Salário Restituição (Atraso) / IPSEMG 13º Salário (Reposição) (novas, campo livre) | 1549 | 7701 | mesmo padrão de nomes; ver 4.32, 4.55 e 4.58 |
+| IPSEMG (antes "Desconto de IPSEMG (3,2%)") | 1411 (nova, "IPSEMG Restituição (Atraso)") | 7801 ("IPSEMG (Reposição)", renomeada) | mesma calculadora (base × 3,2%); ver 4.60 |
+| INSS Mensal (antes "INSS Mensal (tabela progressiva)") | 408 (nova, "INSS Mensal Restituição (Atraso)") | 7808 ("INSS Mensal (Reposição)", renomeada) | mesma calculadora (tabela progressiva); ver 4.61 |
+| INSS sobre 13º Salário | 548 (nova, "INSS sobre 13º Salário Restituição (Atraso)") | 7708 ("INSS sobre 13º Salário (Reposição)", renomeada) | mesma calculadora; competência só por ano nas duas; ver 4.61 |
+| Faltas — Dias | 839 (nova, "Faltas Restituição (Atraso)") | 7803 ("Faltas (Reposição)", renomeada) | mesma calculadora (base ÷ 30 × dias); ver 4.62 |
+| Plantão Médico Complementar (campo livre) | 2961 (renomeada para "PMC (Atraso)") | 8961 ("PMC (Reposição)", nova) | mesma calculadora (campo livre `valor_pmc`); ver 4.63 |
+| Perda Sexto/Oitavo | — | 7810 (renomeada para "Perda Sexto Oitavo (Reposição)") | sem par de Vantagem na lista da unidade; ver 4.62 |
+
+- **Referências por nome em `ui/selecao_verba.py`** atualizadas para os nomes "(Atraso)": exclusão da base do INSS Mensal (`NOMES_EXCLUIDOS_INSS`), busca no histórico (`nome_alvo_dict`: gratificação de final de semana, adicional noturno, 13º e GIEFS 13º), base da Devolução Custeio (`NOMES_AJUDA_CUSTO`) e competência só por ano dos 13º. Efeito: lançamentos "(Reposição)" **não** alimentam esses campos nem abatem essas bases (pendência 4.51).
+- Novos arquivos de calculadora: `vencimento_basico_meses.py`, `abono_emergencia_meses.py` e `auxilio_transporte.py`.
+
+### 27.3b ✅ Concluído (05/10) — Remoção de lançamentos específicos do histórico
+
+- Ver 4.35 (resolvida). Tabela do histórico com seleção de linhas e botão "Remover selecionadas"; exige Streamlit com `on_select` no `st.dataframe` (>= 1.35; o ambiente usa 1.64).
+
+### 27.4 🟡 Próximos passos (retomar daqui)
+
+**Linhas da lista da unidade ainda não implementadas** (seguir o mesmo padrão: renomear "(Atraso)"/"(Reposição)", checar referências por nome e registrar pendência quando houver efeito colateral):
+
+1. ~~3154 / 9154 — Piso Enfermagem~~ ✅ feito (05/10): "Piso Enfermagem — Dias" e "— Meses" ganharam "(Atraso)" (3154, Vantagem) e "(Reposição)" (9154, Desconto), mesma calculadora; "Piso Enfermagem — Meses (Atraso/Reposição)" entraram em `VERBAS_COMPETENCIA_POR_MES`. "Piso Enfermagem — Desconto" foi mantida intocada (ver 4.57).
+2. ✅ **2961 / 8961 — Plantão Médico Complementar (PMC):** "PMC (Atraso)" (2961, Vantagem) e "PMC (Reposição)" (8961, Desconto), feitas em 05/10, campo livre.
+3. ~~948 / 8849~~ ✅ feito (02/10, retomado em 05/10): "Desconto Auxílio Transporte Restituição (Atraso)" (948, Vantagem) e "Desconto Auxílio Transporte (Reposição)" (8849, Desconto), como campo livre.
+4. ~~3018 / 9018~~ ✅ feito (05/10): "Custeio Alimentação Restituição (Atraso)" (3018, Vantagem) e "Custeio Alimentação (Reposição)" (9018, Desconto), como campo livre (`calculadoras/custeio_alimentacao.py`).
+5. ~~1549 / 7701~~ ✅ feito (05/10): "IPSEMG 13º Salário Restituição (Atraso)" (1549, Vantagem) e "IPSEMG 13º Salário (Reposição)" (7701, Desconto), como campo livre (`calculadoras/ipsemg_13.py`); regra pendente (4.32 e 4.58).
+6. ✅ **Restituições (Vantagem) dos descontos já existentes:** 1411 (IPSEMG), 408 (INSS), 548 (INSS 13º) e 839 (Falta), feitas em 05/10 (os descontos 7801, 7808, 7708 e 7803 foram renomeados para "(Reposição)").
+7. ✅ **7810 (Perda Sexto/Oitavo):** renomeada para "Perda Sexto Oitavo (Reposição)" (Desconto, por ser débito); ver 4.62.
+
+**Pendências abertas desta sessão:** 4.64 (verbas sem par atraso/reposição), 4.63 (PMC), 4.62 (faltas e perda sexto/oitavo), 4.61 (restituições de INSS e a base do INSS), 4.60 (IPSEMG restituição/reposição), 4.58 (IPSEMG 13º como campo livre), 4.57 (piso: validação do modelo atraso/reposição e possível remoção do "Piso Enfermagem — Desconto"), 4.56 (regra do custeio de alimentação), 4.55 (nomenclatura das verbas 948/8849 e 3018/9018), 4.59 (GRS 13º e Desconto de Horas fora da lista; relacionada às 4.47 e 4.48 da seção 26.3), 4.51 (reposições × bases/pré-preenchimentos do histórico), 4.52 (variantes "Meses" de vencimento/abono), 4.53 (Devolução Custeio Ajuda de Custo e código 8070 duplicado) e 4.54 (regra do Auxílio Transporte e INSS).
+
+**Antes de entregar:** (a) testar no app o fluxo de competência mês a mês e o pré-preenchimento do piso (nada disso foi aberto no navegador nesta sessão, só validado por script); (b) rebuild e teste do `.exe` (pendência 4.35 cobre também estas mudanças); (c) **nenhuma alteração desta sessão foi commitada**; o arquivo `Verificação do PISO 1.XLSX` na raiz está sem versionar (decidir se entra no repositório).
+
+## 28. Sessão 06-07/10 — regras de IPSEMG e análise da nova consulta de dados funcionais
+
+### 28.1 ✅ Concluído (06/10, commit `4140063`) — regras de IPSEMG
+
+- Detalhes, fórmulas e dúvidas para a área na pendência **4.65** (bases do IPSEMG mensal e do 13º, regras da Lei 25.143/2025 não aplicadas). Material de referência da conversa com a área (Leud), print da calculadora e a lei ficam em `gestao/ipsemg/` (a pasta foi movida para `gestao/`).
+- Resumo do implementado: IPSEMG titular (1411/7801) = base × 3,2% **sem o 13º**; dependentes 3,2% (816/8116) com a mesma calculadora; IPSEMG 13º (1549/7701) = (13º + GIEFS 13º + Piso 13º) × 3,2%, campos pré-preenchidos do histórico e editáveis; filhos menores de 21 (1419/9619) e de 21 a 39 anos (815/8115) como campo editável com R$ 60 / R$ 90 de default e help; a verba "IPSEMG Filho 21 a 39 anos" (sem código) foi removida. Arquivos: `calculadoras/ipsemg.py`, `ipsemg_13.py`, `ipsemg_filho.py`, `factory.py`, `data/tabelas.json`, `ui/config.py`, `ui/selecao_verba.py`.
+
+### 28.2 Análise do CSV novo (`data/dados_funcionais_calculadora_verbas.csv`)
+
+- **Tamanho:** ~37,7 mil linhas, 34.782 vínculos (MASP + admissão), 22.784 servidores. Todas as datas fim são anteriores a 24/09/2026: **não há servidores ativos** (inverso da consulta antiga). Datas em `dd/mm/aaaa`.
+- **Formato:** cabeçalho `Data Início` (com acento); MASP vem como `1172928/2` (com `/` antes do dígito verificador) e com zero à esquerda (`0616904/9`), enquanto a coluna `Masp/Admissão` já vem sem zeros (`61690492`). O campo de MASP do app é só dígitos (a UI formata com `-`).
+- **Linhas malformadas (versão de 07/10 17:55):** as linhas 27434-27435 (NAELIA FERREIRA ROSA LIMA) têm o código de carreira como `74 305,"PENF"` (valor sem aspas + outro valor), gerando 12 campos; o importador (pandas) recusa o arquivo inteiro ("Expected 11 fields in line 27435, saw 12"). A última linha também vem vazia.
+- **Vários registros por vínculo:** 2.539 vínculos (5.425 linhas) têm 2 a 9 linhas, nunca idênticas. Dois padrões:
+  - **Prorrogação/renovação do mesmo contrato:** mesma data de início e **só a data fim muda** (760 combinações MASP+admissão+início; cargo, símbolo, nível, grau e CH iguais em todas, exceto uma). Exemplos: gaps de ~1 dia (ajuste de data), de ~365 dias (prorrogação anual, ex.: 04/02/2024 com fim 03/02/2025 e 03/02/2026) e vínculos com 4 a 9 prorrogações (início 01/02/2021, fins de 31/01/2022 a 03/06/2025).
+  - **Períodos diferentes** (data de início diferente) dentro da mesma admissão: renovações após intervalo (ex.: mesma admissão com 2016-2021 e 2023-2025) ou mudança de nível/símbolo (~170 vínculos). Em alguns casos o **número de admissão é reaproveitado para outro cargo** (ex.: AUAS em 2009 e PENF em 2021 na mesma admissão). 758 vínculos têm períodos sobrepostos.
+  - O importador antigo guardava uma linha por `masp_admissao` ("a última do arquivo vale"), escolha **arbitrária**.
+- **Carga horária (CH):** 53% vazia (19.843) e 1.496 linhas com `#MULTIVALUE` (exibidas como CH 0 no app).
+  - `#MULTIVALUE` é erro do **SAP BusinessObjects (Web Intelligence)**: a fórmula esperava um valor e encontrou vários no contexto (hipótese: o mesmo cargo/período pago com mais de uma CH). Concentrado em PENF (1.027), MED (311), AGAS (78) e TOS (49); em nenhum vínculo com `#MULTIVALUE` há outra linha com CH válida.
+  - CH vazia: carreiras antigas (C056, C049, C088, C043, C095, C120, AUAS...) têm **0%** de CH; por ano de início do contrato, só ~4% em 2009, ~30% em 2013, ~76% em 2015 e ~90-95% de 2016 em diante. Parece não existir CH registrada para registros antigos.
+
+### 28.3 Tentativa de implementação (revertida) — vinculação MASP + admissão + data de admissão
+
+- **Desenho testado (via script, sem navegador) e depois revertido a pedido do usuário** (o código voltou ao último commit; o usuário vai trabalhar numa melhor visualização dos dados antes de decidir):
+  - MASP e nº de admissão normalizados (só dígitos, sem zeros à esquerda; `1172928/2`, `1172928-2` e `11729282` iguais); cabeçalhos normalizados (acento/caixa); coluna `Masp/Admissão` deixa de ser obrigatória.
+  - Tabela `servidor_periodos` com chave (MASP, admissão, data de início); na importação, mesmo vínculo e mesma data de início ficam com a linha de **maior data fim**. Resultado com o CSV de 06/10: 36.856 períodos de 22.784 servidores.
+  - Fluxo na tela (**comportamento escolhido**): MASP + admissão preenchem **só o nome**; os demais campos (datas, cargo, nível, grau, CH) ficam vazios até o técnico **escolher o período** no **seletor de datas de admissão** (ex.: `26/08/2023 → 25/08/2025 · PENF4`) **ou informar a data** no campo **Data de Admissão** (continua editável). Data que existe na base preenche cargo, nível, grau, CH e data fim; o seletor tem a opção **"Outra data (digite abaixo)"** para o **preenchimento manual** quando nenhum período corresponde; data inexistente mostra aviso com as datas disponíveis e mantém os demais campos como digitados.
+  - Cuidado técnico: seletor com `key` incluindo a data atual (reposiciona ao mudar a data) e callbacks `on_change` que aplicam o período e incrementam `servidor_nonce`.
+- **Ponto de atenção:** manter a maior data fim é suficiente para o cálculo (cargo/nível/grau/CH são iguais nas prorrogações), mas a data fim exibida é a da última prorrogação; para competências intermediárias poderia ser útil listar as prorrogações no seletor (ex.: quando a diferença de data fim passar de ~31 dias).
+
+### 28.4 Filtrar a consulta por carreira?
+
+- A `tabela_cargos` do app só cobre **PENF, MED, TOS e AGAS**; para as demais carreiras (MEDRE e as antigas) o app não acha o vencimento, filtrando ou não.
+- Filtrando o CSV atual por essas 4 carreiras: 20.831 de 37.666 linhas (55%), 12.894 servidores, e a CH válida sobe de 47% para 69%. Sairiam as carreiras antigas e MEDRE (3.008 linhas).
+- **Decisão pendente:** se os técnicos pagam atrasos de servidores dessas outras carreiras. Se sim, melhor **não filtrar** (o app ainda preenche nome, datas e cargo) e corrigir `#MULTIVALUE`/CH nas 4 carreiras; se não, filtrar na consulta do BO.
+
+### 28.5 O que pedir à equipe da consulta (SAP BusinessObjects)
+
+1. Resolver o `#MULTIVALUE` da carga horária (uma CH por período, ou uma linha por CH).
+2. Informar qual CH vale para as carreiras antigas/anos sem CH registrada.
+3. Corrigir o código de carreira que veio com dois valores (`74 305` + `PENF`) e a linha final vazia.
+4. Incluir uma coluna que identifique o contrato (ou a data de admissão original) para separar contratos que reaproveitam o número de admissão, e confirmar que as repetições só com data fim diferente são prorrogações e não duplicidade.
+5. Confirmar se a consulta deve trazer ativos e inativos juntos.
+- **Acesso ao SAP:** discutida a possibilidade de integrar o Claude ao BO. Como o acesso é pelo navegador (BI Launchpad), o caminho mais simples é a extensão Claude in Chrome para ler as fórmulas da consulta (somente leitura, evitando dados pessoais na tela; confirmar antes a política de uso/LGPD com a TI). Nada configurado ainda.
+
+### 28.6 🟡 Próximos passos
+
+- Concluir a decisão da 4.66 (vinculação, filtro por carreira, ativos + inativos) e, então, reaplicar o desenho da 28.3 seguindo a receita da **28.7** (inclui importação tolerante a linhas malformadas). Inconsistências da consulta já filtrada (`data/Relatório 1.csv`) na **28.8**.
+- Pendências 4.65 (bases do IPSEMG) e 4.35 (rebuild e teste do `.exe` com as mudanças recentes).
+
+### 28.7 🟡 Plano de reaplicação (alterações revertidas em 07/10) — receita para retomar
+
+O código foi revertido com `git checkout` (nada foi commitado, não há branch/stash com ele). Esta é a receita para refazer; depende da decisão da 4.66. Todos os cenários abaixo já foram validados uma vez via `streamlit.testing.v1.AppTest`, com a base importada num banco temporário (`CALCULADORA_DB`).
+
+**Arquivos e mudanças**
+
+1. `data/armazenamento_local.py` (esquema SQLite)
+   - `DROP TABLE IF EXISTS servidores;` (esquema antigo, a base precisa ser reimportada; `analise_ativa` é preservada) e nova tabela `servidor_periodos (masp, numero_admissao, data_inicio NOT NULL, nome, data_fim_efetiva, cod_carreira, simbolo_vencimento, nivel, grau, carga_horaria, PRIMARY KEY (masp, numero_admissao, data_inicio))`. `data_inicio` vazio = `''`.
+2. `data/provedor_servidores.py`
+   - `normalizar_identificador(valor)`: só dígitos e sem zeros à esquerda (`0616904/9`, `0616904-9` e `6169049` → `6169049`; trata `1234567.0` do Excel). Usado na importação **e** na busca.
+   - `_normalizar_cabecalho`: NFKD sem acento + casefold + espaços; `_ler_planilha` renomeia as colunas para os nomes canônicos (aceita "Data Início"). `COLUNAS_OBRIGATORIAS` passa a ter `Data Início` e **perde** `Masp/Admissão`.
+   - Importação: chave `(masp, admissão, data_inicio)`; repetida → fica a de **maior data fim** (sem data fim vence). `info_base` passa a contar `COUNT(DISTINCT masp)`.
+   - `buscar_servidor` vira `buscar_periodos(masp, admissao) -> list[dict]`, ordenada por `COALESCE(NULLIF(data_fim_efetiva,''),'9999-12-31') DESC, data_inicio DESC`; `nivel` romano → arábico como antes (`NIVEL_ROMANO_PARA_ARABICO`).
+   - **Melhoria nova (não feita antes):** tolerar linhas com número de campos diferente (ignorar e **listar** as ignoradas em vez de recusar o arquivo; hoje o pandas aborta com "Expected 11 fields"). Aceitar CSV com espaços antes das aspas (`skipinitialspace`), pois o arquivo foi reformatado no editor.
+3. `ui/form_servidor.py`
+   - Helpers de módulo: `_rotulo_periodo` (`início → fim · símbolo`), `_aplicar_periodo(ds, p)` / `_limpar_periodo(ds)` (preenchem nome, `dt_admissao`, `dt_fim_efetiva`, cargo, nível, grau e `ch_semanal`), callbacks `_ao_escolher_periodo(key)` e `_ao_digitar_data_admissao(key)` (re-consultam os períodos, aplicam e fazem `servidor_nonce += 1`).
+   - `bloco_periodo = st.container()` criado entre a linha MASP/Admissão/Nome e a linha das datas, para o seletor aparecer acima das datas.
+   - A busca roda `buscar_periodos` a cada render (sem cache; também faz o seletor aparecer ao restaurar a análise); se `busca_atual != ultima_busca_servidor`: nonce++, `servidor_encontrado = bool(periodos)`, preenche **só o nome** (`periodos[0]["nome"]`) e limpa o restante (datas, cargo, nível, grau, CH) ou limpa tudo se não achar. O `_aplicar_periodo` (todos os campos) só roda a partir do seletor ou da data digitada.
+   - Seletor sempre que houver ao menos um período (com a opção "Outra data (digite abaixo)" ao final); `key = f"{nonce}::periodo::{data_atual}"` (a data na key recria o seletor posicionado no período certo; sem match → "Outra data"). Campo `Data de Admissão` com `on_change`. Aviso (`st.warning`) quando a data não existe entre os períodos, listando as datas disponíveis; mensagem de sucesso informa a quantidade de períodos e orienta a escolher a data.
+4. `desktop/build_exe.md`: colunas obrigatórias novas, múltiplos períodos por vínculo, e o aviso de que a base antiga é descartada (reimportar a planilha).
+
+**Testes que passaram (AppTest, MASP `1242103-8`, admissão 2)**: (1) busca → 2 períodos (versão testada preenchia o período mais recente; na versão escolhida os campos ficam vazios até escolher a data); (2) escolher o período 13/09/2016 → data fim 31/01/2021; (3) digitar 26/08/2023 → volta ao período de 2023; (4) digitar 01/01/2020 → aviso, demais campos mantidos; (5) vínculo com um período só (`0616904-9`, adm. 3) → na versão testada preenchia direto; na escolhida também exige escolher a data; (6) MASP inexistente → limpa o cabeçalho e mostra "não encontrado".
+
+**Comportamento de preenchimento (decidido em 07/10)**
+- MASP + nº de admissão preenchem **apenas o nome**. O restante (datas, cargo, nível, grau, CH) só é preenchido depois que o técnico **escolhe o período do contrato** no seletor de datas de admissão **ou informa a data** no campo editável; se nenhum período corresponder, vale a opção "Outra data" e o **preenchimento manual** (com aviso listando as datas existentes). Evita preencher um período que pode não ser o do pagamento, ao custo de um passo a mais mesmo quando há um período só.
+- A versão testada em 07/10 (revertida) preenchia tudo com o período mais recente já na busca; para chegar ao comportamento acima, basta não aplicar `periodos[0]` na busca além do nome (ajuste refletido na receita).
+
+**Pontos em aberto para a retomada**
+- Seletor das prorrogações (mesma data de início, só a data fim muda): hoje fica só a de maior data fim; avaliar mostrar todas quando a diferença passar de ~31 dias.
+- Não foi aberto no navegador; validar o visual (seletor entre as linhas de campos).
+- `scripts/populate_servidores.py` ainda usa o Supabase (obsoleto desde a seção 25) e a chave `masp_admissao`; não foi tocado.
+- Reimportação obrigatória ao atualizar (esquema novo). Avisar os técnicos.
+
+### 28.8 Inconsistências na consulta filtrada (`data/Relatório 1.csv`, 07/10)
+
+Filtro aplicado: só as carreiras PENF, TOS, AGAS e MED (sem variações de código). 20.833 linhas, 12.894 servidores, 18.142 vínculos. As linhas malformadas (12 campos) sumiram; datas todas válidas; MASP sempre `dddddd/d`; nenhum MASP com dois nomes. (O arquivo está reformatado com espaços antes das aspas, o que quebra o importador atual.)
+
+1. **Só 69% das linhas acham o vencimento no app** (carreira + nível + grau + CH): 4.500 com CH vazia, 1.467 `#MULTIVALUE`, 568 com grau fora da tabela, 5 com nível fora.
+2. A **CH é atributo do vínculo, não do período**: nenhum vínculo tem CH em estados mistos nem duas CH válidas (hipótese: `#MULTIVALUE` = vínculo com várias CH cadastradas).
+3. **37% dos servidores (4.796 de 12.894) não têm nenhuma CH válida**; contratos de 2009-2013 têm CH válida em 10-40% das linhas; de 2016 em diante ~93%, caindo a 86-90% em 2022+ por causa do `#MULTIVALUE`.
+4. **Símbolo `CMED7` (671 linhas, MED nível I, graus C e H, início 2009-2013)** é de plano de carreira médica antigo; grau C/H não existe em `tabela_cargos`. Risco: se o técnico informar nível 1/grau A, o app mostra o vencimento de outro plano. **Perguntar à unidade qual a tabela do CMED7.**
+5. 6 linhas MED com CH 36 (todas CMED7, 2009), que a tabela não conhece (só 12 e 24).
+6. 17 vínculos com **carreira diferente na mesma admissão** (número reaproveitado; ex.: PENF em 2009 e AGAS em 2023).
+7. **144 períodos com duração de 0 dias** (início = fim; ex.: 06/12/2017 a 06/12/2017); a conferir com a área (cancelamento? data fim errada?).
+8. 2.348 vínculos com mais de uma linha: em 604 só a data fim muda (prorrogações), em 606 há períodos sobrepostos; 37 períodos com mais de 10 anos e 1.076 com mais de 5.
+9. PENF nível 1 (3 linhas) e nível T (2 linhas) não existem na tabela de cargos.
+10. 3.556 servidores têm mais de uma admissão (normal; relevante para a vinculação da 28.7).
+
+## 29. Sessão 09/10 — mesclagem das duas abas da nova consulta (`data/Novo_documento.xlsx`)
+
+### 29.1 Contexto
+
+A consulta passou a ser entregue em **uma planilha com dois relatórios (abas)**, com as mesmas colunas de dados funcionais. A aba 2 ("Relatório 3") acrescenta `Ano/Mês Referência` (competência paga) e traz a **carga horária (CH) sempre numérica**. A aba 1 ("Relatório 1", 15.567 linhas) tem 1.445 linhas com `#MULTIVALUE` e 53 com CH vazia. A aba 2 (11.854 linhas) deve ser **mesclada à aba 1** para corrigir a CH. O resultado **popula a tabela `servidores` do SQLite local** e continua sendo a única referência do pré-preenchimento do cabeçalho (`buscar_servidor`). Nada foi implementado nesta sessão (só análise e decisão de regra).
+
+### 29.2 Regra de identidade do contrato (decidida em 09/10)
+
+> **Mesmo MASP + mesmo Nº de Admissão + mesma Data de Início = o mesmo contrato**, independentemente da Data Fim Efetiva.
+
+- A chave de mesclagem entre as abas é, portanto, **(MASP, Nº Admissão, Data Início)**, com MASP e admissão normalizados (ver 28.7). A **Data Fim não entra na chave**.
+- **Por quê:** a mesma data de início aparece com data fim diferente por **prorrogação** (prazos maiores, como 1 ano) ou por **inconsistência/ajuste de lançamento** (prazos menores, de um a poucos dias). Em ambos os casos é o mesmo contrato, com a mesma carga horária.
+- **Evidência (testada em 09/10):** das 1.445 linhas `#MULTIVALUE`, a chave de 3 colunas resolve **1.146** e a de 4 colunas (com data fim) só **1.134**. As 12 de diferença têm exatamente o mesmo MASP, admissão e início nas duas abas, e só a data fim muda (ex.: 13803945/6, início 21/05/2024: fim 21/05/2025 na aba 1 × 20/05/2025 na aba 2; 15323744/1, início 27/09/2022: fim 26/09/2024 × 26/09/2023; 13053434/3, início 15/04/2021: fim 03/05/2021 × 30/06/2021). A aba 2 traz a data fim vigente na competência paga, por isso há 322 chaves de 3 colunas com mais de uma data fim nela.
+- **A CH é atributo do contrato (início), não da prorrogação:** na aba 2 nenhuma chave de 3 colunas tem mais de uma CH distinta; nos períodos `#MULTIVALUE` resolvidos, também nenhum tem CH ambígua.
+- **Consequência para o registro final:** a Data Fim (e demais campos) vêm da **aba 1**, que é a base de referência; a aba 2 contribui só com a CH. Entre prorrogações do mesmo contrato, vale a de maior data fim (já previsto na 28.7). Se algum dia a aba 2 trouxer mais de uma CH para a mesma chave, deixar a CH vazia e contar a linha como ambígua no resumo da importação.
+
+### 29.3 Resultado esperado da mesclagem (com `Novo_documento.xlsx`)
+
+- **1.146 de 1.445** `#MULTIVALUE` corrigidos pela chave de 3 colunas (~79%).
+- **299 restantes** têm um período (data de início) que não existe na aba 2: 124 sem nenhum registro do vínculo na aba 2; 157 com o vínculo presente e CH única em outro período; 18 com CH diferentes entre os períodos do vínculo. Decisão proposta: **não inferir pela CH do vínculo**; deixar a CH vazia, contar no resumo da importação e avisar o técnico na tela para informar manualmente (a inferência seria opcional, só para os 157, por não ser segura).
+- As 53 linhas com CH vazia na aba 1 não são resolvidas pela aba 2 (nenhuma delas aparece lá).
+- Nome, carreira, símbolo, nível e grau não divergem entre as abas.
+
+### 29.4 ✅ Implementado (09/10) — mesclagem das abas na importação
+
+- **Leitura (`data/provedor_servidores.py`):** `.xlsx` lido com todas as abas (`sheet_name=None`); a aba com a coluna `Ano/Mês Referência` é o relatório de CH, a outra é a base. Cabeçalhos aceitam variação de acento/caixa ("Data Início" = "Data Inicio"). `Masp/Admissão` deixou de ser obrigatória (conferido: é sempre MASP + Nº Admissão; o app recalcula). CSV simples continua aceito (sem correção de CH), agora também com espaços antes das aspas (`skipinitialspace`) e **tolerante a linhas malformadas** (descartadas e contadas, em vez de recusar o arquivo; a contagem é linhas do arquivo − linhas lidas, porque o pandas descarta algumas, como as de aspas quebradas, sem avisar).
+- **Mesclagem:** mapa `(MASP, Nº Admissão, Data Início) → CHs numéricas` da aba de CH; para cada linha da base com CH `#MULTIVALUE`/vazia: 1 CH → preenche (**corrigida**); mais de 1 → fica sem CH (**ambígua**, failsafe: 0 casos hoje); chave inexistente → fica sem CH (**indefinida**). Linhas com CH válida não mudam; o resto da linha vem da base. MASP e demais chaves **não são normalizados** na importação (as abas vêm no mesmo formato); só a regra já existente que tira o `.0`.
+- **Gravação:** a base guarda as linhas da consulta **como vieram, um registro por contrato** (inclusive vários para o mesmo MASP + admissão). `servidores` ganhou `id` autoincremento e `masp_admissao` virou coluna comum (recalculada); `_migrar` em `data/armazenamento_local.py` descarta a tabela do esquema antigo (a base precisa ser **reimportada**; `analise_ativa` é preservada).
+- **Resultado com `Novo_documento.xlsx`:** 15.567 registros (8.308 servidores); 1.146 CH corrigidas, 352 sem correspondência (299 `#MULTIVALUE` + 53 vazias), 0 ambíguas; 15.215 registros (97,7%) com CH válida.
+- **Resumo da importação:** `ResultadoImportacao` ganhou `servidores`, `linhas_malformadas`, `tem_aba_ch`, `ch_corrigida`, `ch_ambigua`, `ch_indefinida`; é mostrado na mensagem após importar e **guardado na tabela `meta`** (`base_resumo`), aparecendo como "Última importação" no painel da base. Não há colunas novas na base: CH 0 já indica "sem CH".
+- **Busca provisória (substituída em 14/10 — ver 29.5):** `buscar_servidor` devolvia **um** registro (o de maior data fim); agora é `buscar_contratos`.
+- **MASP no cabeçalho:** o campo normaliza ao sair (`on_change_normalizar_masp` / `FormatadorCampos.masp_digitado`): só dígitos e sem zeros à esquerda (`0847104-7` → `8471047`); o help avisa que o MASP pode ter 7 ou 8 dígitos. Motivo: 139 + 107 linhas das abas têm MASP de 7 dígitos (zero à esquerda perdido na exportação para número); decidido **não** completar com zero (`zfill`).
+- **Validado:** importação do xlsx real, do `Relatório 1.csv` (espaços antes das aspas), CSV com linha malformada, planilha inválida (base mantida), migração do esquema antigo e AppTest do cabeçalho (`0847104-7` + admissão 3 encontra o servidor). Não foi aberto no navegador.
+
+### 29.5 ✅ Implementado (14/10) — escolha do contrato no cabeçalho
+
+**Como ficou** (o plano original segue abaixo, para histórico):
+
+- `data/provedor_servidores.py`: `buscar_servidor` foi substituído por **`buscar_contratos(masp, admissão)`**, que devolve uma lista (mais recente primeiro). Um contrato = uma data de início; linhas com o mesmo início (prorrogações) viram **um só**, com a maior data fim (sem data fim = a mais recente) — decisão adotada para o ponto em aberto do item 4. Se a linha escolhida estiver sem CH e outra do mesmo início tiver, usa a CH da outra. Nível romano → arábico como antes.
+- `ui/form_servidor.py`: ao preencher MASP + admissão, só o **nome** é preenchido; datas, cargo, nível, grau e CH ficam vazios. Surge o seletor **"Contrato (data de admissão)"** (`01/02/2020 → sem data fim · TOS1`), com "Selecione o contrato..." e "Outra data (digite abaixo)". Escolher um contrato preenche datas, cargo, nível, grau e CH; "Outra data" esvazia só as datas e deixa o resto para edição manual; "Selecione..." limpa tudo.
+- Digitar no campo **Data de Admissão** uma data que é início de um contrato da base seleciona e aplica esse contrato; data inexistente vira "Outra data".
+- Contrato escolhido com CH 0 mostra aviso sob o campo de CH semanal ("informe manualmente").
+- Mecânica: callbacks `_ao_escolher_contrato` e `_ao_digitar_data_admissao` aplicam o contrato em `dados_servidor` e incrementam `servidor_nonce`; a key do seletor inclui o nonce e o callback já grava a opção na key nova. Na primeira renderização (análise restaurada) a posição do seletor vem da data de admissão do cabeçalho. A consulta roda a cada renderização (sem cache), pois a base pode ser reimportada.
+- **Validado via `streamlit.testing.v1.AppTest`** (banco temporário): busca com 2 contratos (+ prorrogação colapsada), escolha de cada contrato, contrato sem CH (aviso), data digitada existente e inexistente, "Outra data", troca de servidor e MASP inexistente. **Não foi aberto no navegador.**
+- Ainda em aberto: mostrar as prorrogações quando a diferença de data fim for grande (hoje só a maior data fim aparece); `date_input` tem `max_value=hoje`, então data fim futura na base lançaria exceção (já era assim).
+
+**Plano original:**
+
+Hoje, com mais de um contrato para o mesmo MASP + admissão (1.638 vínculos na planilha de 09/10, ex.: 12421038/2 com 13/09/2016 e 26/08/2023), o cabeçalho recebe o de maior data fim, sem o técnico saber. Plano:
+
+1. Buscar **todos** os contratos do MASP + admissão (`buscar_contratos`, ordenados por data fim) e puxar o **nome** do servidor assim que MASP e admissão forem preenchidos.
+2. Exibir o **seletor de contratos** pelo conjunto de datas (ex.: `13/09/2016 → 31/01/2021 · PENF4`), com a opção "Outra data (digite abaixo)" para o preenchimento manual, e o campo Data de Admissão continuando editável (digitar uma data existente seleciona o contrato).
+3. Só ao escolher o contrato preencher datas, cargo, nível, grau e CH (comportamento decidido em 07/10; ver 28.3 e a receita 28.7, que vale como base: `key` do seletor com a data atual, callbacks `on_change` e incremento de `servidor_nonce`).
+4. Prorrogações (mesma data de início, só a fim muda): decidir se aparecem todas no seletor ou só a de maior data fim (hoje a base guarda todas).
+5. Aviso na tela quando o contrato escolhido ficar sem CH (CH 0), orientando a informar manualmente; testar via AppTest e abrir no navegador.
+
+### 29.6 🟡 Pendente
+
+- Testar o seletor de contrato no navegador (só AppTest até aqui) e rebuild do `.exe`.
+- Confirmar com a equipe da consulta: 299 `#MULTIVALUE` sem correspondência na aba de CH + 53 CH vazias (item 1 da 28.5, restante) e se a entrega será sempre `.xlsx` de duas abas.
+- Reimportar a planilha em todas as unidades ao atualizar o app (esquema novo); rebuild e teste do `.exe` (4.35).
+- `scripts/populate_servidores.py` segue obsoleto (Supabase).
+
+## 30. Revisão guiada das últimas implementações (em andamento — iniciada em 14/10)
+
+Revisão feita pelo usuário, aos poucos, do fluxo de importação e tratamento da base de servidores (seções 25, 28 e 29; commit `2d1e4ab`). Ordem planejada: **top-down**, seguindo a ordem de chamada.
+
+### 30.1 Progresso
+
+| Etapa | Arquivo / trecho | Status |
+|---|---|---|
+| 1 | `ui/base_servidores.py` (`_formatar_resumo`, `render`, upload + botão "Importar base", `session_state` + `st.rerun()`) | ✅ revisado (14/10) |
+| 2 | `data/provedor_servidores.py` → `importar_planilha`, em duas passadas: (a) esqueleto, com as chamadas como caixa-preta; (b) aprofundar cada helper | 🟡 **próximo (15/10)** |
+| 3 | `data/armazenamento_local.py` (`conexao()`, esquema, `_migrar`, `caminho_banco`) | ⏳ |
+| 4 | `buscar_contratos` (antes `buscar_servidor`; substituído em 14/10, ver 29.5) + `NIVEL_ROMANO_PARA_ARABICO` | ⏳ |
+| 5 | `ui/form_servidor.py` (uso da base no cabeçalho **e seletor de contrato novo, ver 30.4**), `utils/formatador_campos.py` e `utils/ui_callbacks.py` (MASP) | ⏳ |
+| 6 | `data/tabelas.json` (`tabela_cargos`) + `ProvedorDadosFhemig.buscar_cargo` | ⏳ |
+
+### 30.2 Roteiro da etapa 2 (aprofundamento dos helpers, na ordem em que aparecem)
+
+1. `_ler_planilha` (abas do xlsx, CSV tolerante, `_padronizar_colunas`)
+2. `_validar_colunas`
+3. `_mapa_carga_horaria` (por que o mapa usa `set`)
+4. `_chave_contrato` (regra MASP + admissão + data de início; ver 29.2)
+5. `_parse_data`, `_parse_carga_horaria`, `_numero_inteiro_como_texto`
+6. Loop de `importar_planilha` e a correção da CH (corrigida / ambígua / indefinida)
+7. Gravação: transação (`DELETE` + `INSERT`) e a tabela `meta`
+
+### 30.3 Anotações da revisão da etapa 1
+
+- `info_base()["total"]` = servidores (MASPs distintos); `["registros"]` = linhas/contratos. `registros` não é usado em nenhum lugar hoje.
+- Mensagem de sucesso (`_mensagem_importacao`) é de uso único (`pop`) e sobrevive ao `st.rerun()` via `session_state`. **Possível melhoria:** ela é desenhada dentro do expander, que fica recolhido após a importação (`expanded=vazia` e a base já existe); o técnico pode não vê-la. Opções: manter o expander aberto enquanto houver mensagem pendente ou exibi-la fora dele. Não implementado; não conferido no navegador.
+- O banco fica em `data/calculadora.db` (código-fonte) ou `%LOCALAPPDATA%\CalculadoraFhemig\calculadora.db` (`.exe`); são bases separadas.
+
+### 30.4 Alterações feitas em 14/10 para revisar (seletor de contrato — plano 29.5, ainda sem commit)
+
+Implementadas **depois** do commit `2d1e4ab`, no working tree. Rever junto com as etapas 4 e 5 do roteiro (30.1). Detalhes de comportamento na seção 29.5.
+
+**Arquivos alterados**
+- `data/provedor_servidores.py`: `buscar_servidor` (um registro) → **`buscar_contratos`** (lista). Agrupa por `data_inicio` (prorrogações viram um contrato só, com a maior data fim; sem data fim = a mais recente); se a linha escolhida está sem CH e outra do mesmo início tem, usa a CH da outra; nível romano → arábico como antes. Ordena do mais recente ao mais antigo.
+- `ui/form_servidor.py`:
+  - helpers de módulo: `_rotulo_contrato`, `_contrato_da_data`, `_aplicar_contrato`, `_limpar_contrato`, `_trocar_contrato`, `_ao_escolher_contrato`, `_ao_digitar_data_admissao` (constantes `SEM_CONTRATO` e `OUTRA_DATA`);
+  - `bloco_contrato = st.container()` criado entre a linha MASP/Admissão/Nome e a linha das datas, para o seletor aparecer acima delas;
+  - a consulta agora roda **a cada renderização** (antes só quando MASP/admissão mudavam); a busca nova preenche só o nome e limpa o resto;
+  - `date_input` de Data de Admissão ganhou `on_change`; aviso de CH ausente sob a CH semanal.
+- `contexto.md`: seção 29.5 marcada como implementada; seção 30 (este roteiro); contagens de verbas corrigidas (36 módulos, 41 classes, 71 verbas) nas seções 1 e 2.
+
+**Pontos de atenção**
+1. **Mecânica de estado (a parte mais delicada):** os callbacks alteram `dados_servidor` e incrementam `servidor_nonce`; a key do seletor é `"{nonce}::contrato"` e o callback já grava a opção escolhida na key **nova**. Na primeira renderização (ex.: análise restaurada) a posição do seletor vem de `ds["dt_admissao"]`. Se algo ficar "preso" ou o seletor voltar para "Selecione...", olhar primeiro essa troca de nonce.
+2. **Prorrogações:** hoje só a de maior data fim aparece. Decidir com a área se vale listar todas quando a diferença de data fim for grande (regra de corte a definir).
+3. **Sem CH na base (CH = 0):** o contrato é aplicado normalmente e só aparece o aviso para informar manualmente. Não há coluna de status: CH 0 significa "sem CH".
+4. ✅ **Corrigido em 17/12 (limite agora é 2100):** `date_input` com `max_value=hoje` lança exceção se a base tiver data fim futura (contrato ativo com data fim posterior a hoje).
+5. **Colunas de data:** "Outra data" esvazia só as datas (cargo, nível, grau e CH ficam para edição); "Selecione o contrato..." limpa tudo menos o nome.
+6. **`scripts/populate_servidores.py`** segue obsoleto (Supabase) e usa a chave antiga `masp_admissao`.
+
+**Validação feita:** `streamlit.testing.v1.AppTest` com banco temporário (`CALCULADORA_DB`), 8 cenários (busca com 2 contratos e prorrogação colapsada, escolha de cada contrato, contrato sem CH, data digitada existente e inexistente, "Outra data", troca de servidor, MASP inexistente). **Não foi aberto no navegador** — conferir o visual do seletor entre as linhas de campos ao revisar.
+
+### 30.5 Filtro "Piso Enfermagem" no radio de tipo de verba (14/10)
+
+- `ui/selecao_verba.py`: `FILTROS_TIPO_VERBA` deixou de mapear rótulo → tipo e passou a mapear rótulo → regra `(nome, meta) → entra na lista?`. Nova opção **"Piso Enfermagem"** no radio (Todas / Vantagens / Descontos / Piso Enfermagem): lista as 7 verbas cujo nome começa com "Piso Enfermagem" (Dias, Meses e 13º, Atraso/Reposição, e Desconto). Só filtra o select; o cálculo não muda. Validado via AppTest. Padrão pronto para replicar a outras famílias (Vencimento Básico, Abono, GRS, GIEFS) se pedirem.
+
+---
+
+## 31. Sessão 17/12 — valores que sobravam de lançamentos e servidores anteriores
+
+> **Origem:** teste da equipe central de taxação.
+
+**Corrigido**
+- **Lista de cálculos → campos das verbas** (`ui/selecao_verba.py`): o valor puxado da lista era regravado em `valores_digitados` e reaparecia após "Limpar lista". Agora só o que foi digitado sem lançamento de origem é guardado. Vale para adicional noturno, gratificação de final de semana, 13º, GIEFS 13º, Piso 13º, ajuda de custo e "Outras Vantagens" do INSS.
+- **"Limpar lista", "Remover último" e "Remover selecionadas"** passam por `_substituir_historico`: se o valor de origem de algum campo mudou, ele é descartado e, com a verba aberta, os campos são recriados e o resultado já calculado sai da tela.
+- **Vencimento básico** (`ui/form_servidor.py`): zerado quando cargo, nível, grau ou CH estão incompletos (antes ficava o do servidor/contrato anterior, sem aparecer na tela).
+- **Troca de servidor** (nova busca por MASP/admissão): limpa todos os valores digitados nas verbas (GIEFS, GRS, dias...) e o resultado na tela. Informar o primeiro MASP não limpa nada. Mudança de vencimento/CH/piso no cabeçalho também tira o resultado da tela.
+
+- **Aviso na troca de servidor** (`_render_aviso_troca_servidor`): se a lista de cálculos pertence a outro MASP/admissão, aparece um aviso com "Limpar lista" e "Manter lista". Nada é apagado automaticamente, pois o técnico pode estar só corrigindo o MASP. O dono da lista fica em `dados_servidor["servidor_da_lista"]`, salvo com a análise; voltar ao MASP anterior remove o aviso.
+- **Vencimento básico digitado à mão** (`_campo_vencimento`): sobrevive ao F5. Fica em `dados_servidor["vencimento_manual"]` com o cargo/nível/grau/CH a que pertence; é descartado ao trocar de servidor, contrato ou cargo.
+
+- **Data fim futura** (`ui/form_servidor.py`): os campos de data iam só até hoje e quebravam ao selecionar um contrato ativo com data fim posterior. O limite passou para 2100.
+- **Documentação:** README reescrito (distribuição pelo `.exe`, lista de verbas, aviso de não publicar na web); árvore da seção 1 sem arquivos que não existem mais; `scripts/` removido (4.41).
+
+**Validação:** AppTest com banco temporário: 18 cenários e abertura/cálculo das 71 verbas. "Remover selecionadas" não foi exercitado (AppTest não simula a seleção de linhas) e nada foi aberto no navegador.

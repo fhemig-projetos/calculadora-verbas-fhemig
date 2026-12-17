@@ -1,50 +1,61 @@
 # Calculadora de Verbas Remuneratórias — FHEMIG / DIGEPE
 
-Aplicação Streamlit para cálculo e conferência de verbas remuneratórias
-nos Resumos Funcionais da FHEMIG.
+Aplicação para cálculo e conferência de verbas remuneratórias nos Resumos Funcionais da FHEMIG. Feita em Python e Streamlit, roda no computador de cada técnico, sem precisar de rede.
 
-## Aplicação publicada
+## Distribuição
 
-🔗 **[https://calculadora-verbas-fhemig.streamlit.app/](https://calculadora-verbas-fhemig.streamlit.app/)**
+A calculadora é entregue como executável para Windows (`CalculadoraVerbasFhemig.zip`): basta descompactar e abrir o `.exe`, sem instalar Python. Para gerar uma nova versão, siga [`desktop/build_exe.md`](desktop/build_exe.md).
+
+> **Não publique esta versão na web** (ex.: Streamlit Cloud). Ela não tem login e guarda uma única análise por computador: em um servidor, todos os visitantes veriam e sobrescreveriam os mesmos dados.
+
+## Funcionalidades
+
+- Preenchimento dos dados do servidor por MASP e nº de admissão, com escolha do contrato
+- Cálculo das verbas com memória de cálculo
+- Lista de cálculos com totais de vantagens, descontos e líquido
+- Exportação da análise em PDF
+- Análise salva automaticamente no computador e restaurada ao reabrir
 
 ## Verbas implementadas
 
-- Hora Extra
-- Adicional Noturno
-- Gratificação de Final de Semana
-- GRS — Dias
-- GRS — Meses
-- GRS — 13º Salário
-- GRS — Desconto de Horas
-- 13º Salário
-- GIEFS — 13º Salário
-- Piso Enfermagem — 13º Salário
-- INSS sobre 13º Salário
-- GIEFS — Dias
-- GIEFS — Meses
-- GIEFS — 1/3 de Férias
-- 1/3 de Férias
-- Férias Indenizadas
-- Faltas — Horas (desconto)
-- Faltas — Dias (desconto)
-- Ajuda de Custo Mensal
-- Desconto de Ajuda de Custo
-- Aumento Salarial (multi-alíquotas)
-- Desconto de IPSEMG (3,2%)
-- INSS Mensal (tabela progressiva 2024/2025/2026)
-- Licença Maternidade
+Na maioria dos casos há um par: **Atraso** ou **Restituição** (vantagem) e **Reposição** (desconto).
+
+| Grupo | Verbas |
+|---|---|
+| Vencimento e reajuste | Vencimento Básico (dias e meses), Aumento Salarial |
+| Adicionais | Adicional Noturno, Hora Extra, Gratificação de Final de Semana, Abono de Emergência (dias e meses), PMC |
+| GIEFS | Dias, meses, 13º e 1/3 de férias |
+| GRS | Dias, meses, 13º e desconto de horas |
+| Piso Enfermagem | Dias, meses, 13º e desconto |
+| 13º e férias | 13º Salário, 1/3 de Férias, Férias Indenizadas |
+| INSS | Mensal e sobre o 13º (tabelas de 2024 a 2026) |
+| IPSEMG | Titular, dependentes (3,2%), filhos e 13º |
+| Auxílios e custeios | Ajuda de Custo (fixa e variável), Devolução do Custeio da Ajuda de Custo, Auxílio Transporte, Custeio de Alimentação |
+| Faltas e licenças | Faltas, Perda Sexto/Oitavo, Licença Maternidade |
+
+Os códigos e tipos de cada verba estão em `data/tabelas.json`.
 
 ## Como rodar localmente
 
-```bash
+No PowerShell, na pasta do projeto:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-streamlit run main.py
+streamlit run app.py
 ```
 
-## Estrutura do projeto
+O app abre em http://localhost:8501. Nas próximas vezes, basta ativar o ambiente e rodar o último comando.
 
-Ver `contexto.md` (seção 1) para a árvore completa do repositório e o detalhamento de cada pacote (`calculadoras/`, `data/`, `ui/`, `utils/`).
+## Base de servidores
 
-## Status e pendências
+A busca por MASP usa uma planilha (`.csv` ou `.xlsx`) importada no painel "Base de servidores", no topo da tela. Sem ela, os dados são preenchidos manualmente. As colunas exigidas estão em [`desktop/build_exe.md`](desktop/build_exe.md).
 
-O andamento do projeto, decisões de regra de negócio, dúvidas em aberto e a lista viva de pendências ficam registrados em `contexto.md` (seções 4, 6 e 14), em vez de duplicados aqui.
+A planilha e o banco local (`calculadora.db`) contêm dados pessoais e **não devem ser versionados**. O `.gitignore` já exclui `*.csv`, `*.xlsx` e `*.db`.
+
+## Documentação
+
+- [`contexto.md`](contexto.md): arquitetura, regras de negócio, decisões e dúvidas em aberto com a área
+- [`BACKLOG.md`](BACKLOG.md): melhorias e trabalho técnico em aberto
+- [`desktop/build_exe.md`](desktop/build_exe.md): geração e distribuição do executável

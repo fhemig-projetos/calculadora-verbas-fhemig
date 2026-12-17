@@ -2,11 +2,18 @@ from .base import CalculadoraVerba, ResultadoCalculo
 
 from .vencimento_basico_dias import CalculadoraVencimentoBasicoDias
 from .abono_emergencia_dias import CalculadoraAbonoEmergenciaDias
+from .vencimento_basico_meses import CalculadoraVencimentoBasicoMeses
+from .abono_emergencia_meses import CalculadoraAbonoEmergenciaMeses
 from .plantao_medico_complementar import CalculadoraPlantaoMedicoComplementar
 from .piso_enfermagem_dias import CalculadoraPisoEnfermagemDias
 from .piso_enfermagem_meses import CalculadoraPisoEnfermagemMeses
 from .piso_enfermagem_desconto import CalculadoraPisoEnfermagemDesconto
-from .ipsemg_filho import CalculadoraIPSEMGFilho
+from .ipsemg_filho import CalculadoraIPSEMGFilhoMenor21, CalculadoraIPSEMGFilho21a39
+from .auxilio_transporte import (
+    CalculadoraAuxilioTransporte, CalculadoraRestituicaoAuxilioTransporte, CalculadoraCusteioAuxilioTransporte,
+)
+from .custeio_alimentacao import CalculadoraRestituicaoCusteioAlimentacao, CalculadoraCusteioAlimentacao
+from .ipsemg_13 import CalculadoraIPSEMG13
 from .hora_extra import CalculadoraHoraExtra
 from .adicional_noturno import CalculadoraAdicionalNoturno
 from .gratificacao_final_semana import CalculadoraGratificacaoFinalSemana
@@ -26,7 +33,7 @@ from .ferias_terco import CalculadoraTercoFerias
 from .ferias_indenizadas import CalculadoraFeriasIndenizadas
 from .faltas_horas import CalculadoraFaltasHoras
 from .faltas_dias import CalculadoraFaltasDias
-from .ajuda_custo import CalculadoraAjudaCusto
+from .ajuda_custo import CalculadoraAjudaCustoFixa, CalculadoraAjudaCustoVariavel
 from .ajuda_custo_desconto import CalculadoraDescontoAjudaCusto
 from .aumento_salarial import CalculadoraAumentoSalarial
 from .ipsemg import CalculadoraIPSEMG

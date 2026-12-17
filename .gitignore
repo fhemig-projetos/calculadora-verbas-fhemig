@@ -1,4 +1,5 @@
 venv/
+.venv/
 __pycache__/
 .vscode/
 *.sqlite3
@@ -6,4 +7,11 @@ old/
 .claude/
 .streamlit/secrets.toml
 .streamlit/secrets_admin.toml
+build/
+dist/
+venv-build/
+desktop/*.ico
+*.spec.bak
+*.db
 *.csv
+*.xlsx
