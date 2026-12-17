@@ -6,6 +6,11 @@ import datetime
 SEM_CONTRATO = "Selecione o contrato..."
 OUTRA_DATA = "Outra data (digite abaixo)"
 
+# Limites dos campos de data. O máximo passa de hoje porque contratos ativos têm data fim futura
+# (uma data da base fora do limite faz o date_input lançar exceção).
+DATA_MINIMA = datetime.date(1900, 1, 1)
+DATA_MAXIMA = datetime.date(2100, 12, 31)
+
 
 def _data_br(iso):
     return datetime.date.fromisoformat(iso).strftime("%d/%m/%Y") if iso else "sem data fim"
@@ -211,13 +216,13 @@ class FormularioServidor:
             # Define padrão de data explicitamente
             ds["dt_admissao"] = c4.date_input(
                 "Data de Admissão", value=ds["dt_admissao"], format="DD/MM/YYYY",
-                min_value=datetime.date(1900, 1, 1), max_value=datetime.date.today(),
+                min_value=DATA_MINIMA, max_value=DATA_MAXIMA,
                 key=f"{nonce}::dt_admissao",
                 on_change=_ao_digitar_data_admissao, args=(f"{nonce}::dt_admissao",),
             )
             ds["dt_fim_efetiva"] = c5.date_input(
                 "Data Fim Efetiva", value=ds["dt_fim_efetiva"], format="DD/MM/YYYY",
-                min_value=datetime.date(1900, 1, 1), max_value=datetime.date.today(),
+                min_value=DATA_MINIMA, max_value=DATA_MAXIMA,
                 key=f"{nonce}::dt_fim_efetiva"
             )
 
