@@ -20,9 +20,6 @@ calculadora-verbas-fhemig/
 │   ├── LogoFhemig.png           # Logo institucional no cabeçalho (ui/cabecalho.py)
 │   └── cabecalho_pdf.png       # Logo usado no PDF exportado (utils/exportador_pdf.py)
 │
-├── scripts/                   # Scripts utilitários (fora do pacote da aplicação)
-│   └── populate_servidores.py # Importa data/dados_funcionais_calculadora_verbas.csv p/ tabela `servidores` no Supabase (ver 15.1)
-│
 ├── calculadoras/              # Pacote de classes de cálculo (OOP)
 │   ├── __init__.py            # Exporta classes + factory
 │   ├── base.py                # Classe abstrata CalculadoraVerba + ResultadoCalculo
@@ -866,13 +863,9 @@ Observações do levantamento:
 streamlit run app.py
 ```
 
-Dependências: `streamlit`, `reportlab`, `pandas`, `supabase` (ver `requirements.txt`)
+Dependências: ver `requirements.txt`.
 
-Para reimportar/atualizar os dados dos servidores no Supabase (requer `.streamlit/secrets.toml` com `[supabase_admin]`):
-
-```bash
-python scripts/populate_servidores.py
-```
+Para importar ou atualizar a base de servidores, use o painel "Base de servidores" na própria tela ("Importar base").
 
 ---
 
@@ -1713,7 +1706,7 @@ Usuário testou o fluxo completo manualmente pelo navegador: pedido de reset pel
 ### 25.2 🟡 Pendências
 
 - **4.35** (atualizada) — rebuild com `--clean` e teste do `.exe` numa máquina de unidade: abrir, importar planilha `.csv`/`.xlsx`, buscar servidor, gerar PDF, fechar e reabrir (análise restaurada).
-- **4.41** (nova) — `scripts/populate_servidores.py` ficou obsoleto (envia para o Supabase). Remover ou transformar em gerador da planilha mensal por unidade.
+- **4.41** ✅ Resolvido (17/12, script removido) — `scripts/populate_servidores.py` ficou obsoleto (envia para o Supabase). Remover ou transformar em gerador da planilha mensal por unidade.
 - **4.42** (nova) — a **versão web (Streamlit Cloud) deixa de fazer sentido** nesta base de código: com SQLite local, todos os visitantes compartilhariam a mesma análise/base no servidor. Se a web continuar, manter um branch separado com login.
 - **4.43** (nova) — planilha de servidores = dados pessoais (LGPD): definir canal e quem pode receber; o `.db` local não é criptografado.
 - **4.36** a **4.40** — as de login/e-mail/cookie (4.38, 4.39 e o link de e-mail em 4.40) ficam **sem objeto**; 4.37 (sem Chrome/Edge) e a rotação do `app.log` continuam valendo.

@@ -9,7 +9,7 @@ Melhorias possíveis e trabalho técnico em aberto. As dúvidas de regra de neg�
 | 1 | [Enviar o PDF diretamente ao SEI](#1-enviar-o-pdf-diretamente-ao-sei) | Melhoria | 🔗 |
 | 2 | [Importar a base de servidores automaticamente](#2-importar-a-base-de-servidores-automaticamente) | Melhoria | 💡 |
 | 3 | [Incluir todos os contratos na consulta do BO](#3-incluir-todos-os-contratos-na-consulta-do-bo) | Melhoria | 💡 |
-| 4 | [Remover o script antigo do Supabase](#4-remover-o-script-antigo-do-supabase) | Limpeza | 📋 |
+| 4 | [Remover o script antigo do Supabase](#4-remover-o-script-antigo-do-supabase) | Limpeza | ✅ |
 | 5 | [Corrigir o comando de execução no README](#5-corrigir-o-comando-de-execução-no-readme) | Documentação | 📋 |
 
 ---
@@ -50,9 +50,7 @@ Ver `contexto.md`, 4.66, 28.5 e 30.4.
 
 ## 4. Remover o script antigo do Supabase
 
-`scripts/populate_servidores.py` enviava a base de servidores para o Supabase, que foi substituído pelo banco local e pela importação de planilha na tela. O aplicativo não usa esse script, e ele não roda mais com as dependências atuais.
-
-Apagar o arquivo e as instruções que ainda mandam executá-lo (`contexto.md`, seção 7). Nada muda para o usuário.
+Concluído em 17/12/2026: `scripts/populate_servidores.py` e as instruções para executá-lo foram removidos. A base de servidores é importada pela própria tela.
 
 ## 5. Corrigir o comando de execução no README
 
