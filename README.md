@@ -39,7 +39,7 @@ nos Resumos Funcionais da FHEMIG.
 
 ```bash
 pip install -r requirements.txt
-streamlit run main.py
+streamlit run app.py
 ```
 
 ## Estrutura do projeto

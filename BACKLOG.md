@@ -10,7 +10,7 @@ Melhorias possíveis e trabalho técnico em aberto. As dúvidas de regra de neg�
 | 2 | [Importar a base de servidores automaticamente](#2-importar-a-base-de-servidores-automaticamente) | Melhoria | 💡 |
 | 3 | [Incluir todos os contratos na consulta do BO](#3-incluir-todos-os-contratos-na-consulta-do-bo) | Melhoria | 💡 |
 | 4 | [Remover o script antigo do Supabase](#4-remover-o-script-antigo-do-supabase) | Limpeza | ✅ |
-| 5 | [Corrigir o comando de execução no README](#5-corrigir-o-comando-de-execução-no-readme) | Documentação | 📋 |
+| 5 | [Corrigir o comando de execução no README](#5-corrigir-o-comando-de-execução-no-readme) | Documentação | ✅ |
 
 ---
 
@@ -54,4 +54,4 @@ Concluído em 17/12/2026: `scripts/populate_servidores.py` e as instruções par
 
 ## 5. Corrigir o comando de execução no README
 
-O README manda rodar `streamlit run main.py`, mas o arquivo é `app.py`.
+Concluído em 17/12/2026: o README agora indica `streamlit run app.py`.
