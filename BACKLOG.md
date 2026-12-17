@@ -44,7 +44,7 @@ Verificar se a geração da consulta no BO (SAP BusinessObjects) pode ser melhor
 - [ ] É possível incluir um identificador do contrato, para separar contratos distintos de prorrogações?
 - [ ] É possível corrigir as cargas horárias vazias ou com `#MULTIVALUE`?
 
-**Ajuste relacionado na calculadora:** os campos de data do cabeçalho aceitam no máximo a data de hoje. Se a consulta trouxer contratos ativos com data fim futura, selecionar um deles causa erro. Corrigir em `ui/form_servidor.py` antes de usar a consulta ampliada.
+A calculadora já aceita contratos ativos com data fim futura (corrigido em 17/12/2026).
 
 Ver `contexto.md`, 4.66, 28.5 e 30.4.
 

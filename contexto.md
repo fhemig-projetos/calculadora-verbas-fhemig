@@ -11,9 +11,8 @@
 ```
 calculadora-verbas-fhemig/
 ├── app.py                     # Entrypoint da versão modular (renomeado de main.py — ver 4.13)
-├── app_hem.py                 # App de teste p/ deploy de múltiplos apps no mesmo repo (avaliar remoção — ver 15.4)
 ├── contexto.md                # Este arquivo (inclui dúvidas em aberto — seção 6; `dúvidas.md` foi descontinuado em 25/09, tudo centralizado aqui)
-├── requirements.txt           # streamlit, reportlab, pandas, supabase
+├── requirements.txt           # streamlit, reportlab, pandas, openpyxl, pyinstaller
 │
 ├── assets/                    # Identidade visual
 │   ├── icone.png               # Favicon (page_icon em app.py)
@@ -52,17 +51,18 @@ calculadora-verbas-fhemig/
 │
 ├── data/                      # Dados externos
 │   ├── __init__.py
+│   ├── armazenamento_local.py # SQLite local: esquema, conexão e caminho do banco
+│   ├── provedor_analises.py   # ProvedorAnalises: salva/restaura a análise ativa
 │   ├── provedor_dados.py      # ProvedorDadosFhemig (cache + acesso JSON)
 │   ├── provedor_servidores.py # ProvedorServidoresLocal (SQLite): importação CSV/XLSX + mescla de CH + busca por MASP+Admissão — ver seções 25 e 29
-│   ├── provedor_usuarios.py   # ProvedorUsuarios — login/sessão (branch feature/login-persistencia-historico — ver seção 16)
 │   └── tabelas.json           # Cargos, INSS, verbas, GRS, reajustes
 │
 ├── ui/                        # Componentes de interface Streamlit
 │   ├── __init__.py
+│   ├── base_servidores.py     # Painel de importação da base de servidores
 │   ├── cabecalho.py           # Cabeçalho institucional
 │   ├── config.py              # CONFIG_CAMPOS (labels dos campos dinâmicos)
 │   ├── form_servidor.py       # Formulário de dados do servidor
-│   ├── login.py               # Login + sessão persistente via cookie (branch feature/login-persistencia-historico — ver seção 16)
 │   └── selecao_verba.py       # Seleção + cálculo + histórico
 │
 └── utils/                     # Utilitários
@@ -2061,7 +2061,7 @@ Implementadas **depois** do commit `2d1e4ab`, no working tree. Rever junto com a
 1. **Mecânica de estado (a parte mais delicada):** os callbacks alteram `dados_servidor` e incrementam `servidor_nonce`; a key do seletor é `"{nonce}::contrato"` e o callback já grava a opção escolhida na key **nova**. Na primeira renderização (ex.: análise restaurada) a posição do seletor vem de `ds["dt_admissao"]`. Se algo ficar "preso" ou o seletor voltar para "Selecione...", olhar primeiro essa troca de nonce.
 2. **Prorrogações:** hoje só a de maior data fim aparece. Decidir com a área se vale listar todas quando a diferença de data fim for grande (regra de corte a definir).
 3. **Sem CH na base (CH = 0):** o contrato é aplicado normalmente e só aparece o aviso para informar manualmente. Não há coluna de status: CH 0 significa "sem CH".
-4. **Pré-existente, não alterado:** `date_input` com `max_value=hoje` lança exceção se a base tiver data fim futura (contrato ativo com data fim posterior a hoje).
+4. ✅ **Corrigido em 17/12 (limite agora é 2100):** `date_input` com `max_value=hoje` lança exceção se a base tiver data fim futura (contrato ativo com data fim posterior a hoje).
 5. **Colunas de data:** "Outra data" esvazia só as datas (cargo, nível, grau e CH ficam para edição); "Selecione o contrato..." limpa tudo menos o nome.
 6. **`scripts/populate_servidores.py`** segue obsoleto (Supabase) e usa a chave antiga `masp_admissao`.
 
@@ -2086,4 +2086,7 @@ Implementadas **depois** do commit `2d1e4ab`, no working tree. Rever junto com a
 - **Aviso na troca de servidor** (`_render_aviso_troca_servidor`): se a lista de cálculos pertence a outro MASP/admissão, aparece um aviso com "Limpar lista" e "Manter lista". Nada é apagado automaticamente, pois o técnico pode estar só corrigindo o MASP. O dono da lista fica em `dados_servidor["servidor_da_lista"]`, salvo com a análise; voltar ao MASP anterior remove o aviso.
 - **Vencimento básico digitado à mão** (`_campo_vencimento`): sobrevive ao F5. Fica em `dados_servidor["vencimento_manual"]` com o cargo/nível/grau/CH a que pertence; é descartado ao trocar de servidor, contrato ou cargo.
 
-**Validação:** AppTest com banco temporário: 17 cenários e abertura/cálculo das 71 verbas. "Remover selecionadas" não foi exercitado (AppTest não simula a seleção de linhas) e nada foi aberto no navegador.
+- **Data fim futura** (`ui/form_servidor.py`): os campos de data iam só até hoje e quebravam ao selecionar um contrato ativo com data fim posterior. O limite passou para 2100.
+- **Documentação:** README reescrito (distribuição pelo `.exe`, lista de verbas, aviso de não publicar na web); árvore da seção 1 sem arquivos que não existem mais; `scripts/` removido (4.41).
+
+**Validação:** AppTest com banco temporário: 18 cenários e abertura/cálculo das 71 verbas. "Remover selecionadas" não foi exercitado (AppTest não simula a seleção de linhas) e nada foi aberto no navegador.

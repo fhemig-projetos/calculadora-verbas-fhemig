@@ -91,7 +91,7 @@ Arquivo: `%LOCALAPPDATA%\CalculadoraFhemig\calculadora.db` (um por usuário do W
   ou vazia, casando por MASP + Nº Admissão + Data Início. O resumo (CH corrigidas e sem
   correspondência) aparece após importar e no painel da base.
 - **Vários contratos por servidor:** a base guarda uma linha por contrato (o mesmo MASP + admissão
-  pode ter vários). Por enquanto o cabeçalho usa o de maior data fim.
+  pode ter vários), e o técnico escolhe o contrato no cabeçalho.
 - **Atualizando de uma versão anterior:** o esquema da tabela de servidores mudou; a base antiga é
   descartada na primeira abertura e a planilha precisa ser **reimportada**.
 - **MASP:** zeros à esquerda são ignorados (o MASP tem 7 ou 8 dígitos, ex.: `0847104-7` → `8471047`).
