@@ -89,7 +89,7 @@ exe = EXE(
     debug=False,
     strip=False,
     upx=False,
-    console=True,  # sem janela de console; logs vão p/ %LOCALAPPDATA%\CalculadoraFhemig\app.log (ver launcher.py)
+    console=False,  # sem janela de console; logs vão p/ %LOCALAPPDATA%\CalculadoraFhemig\app.log (ver launcher.py)
     # PyInstaller exige .ico no Windows (não aceita .png) — converta antes do build,
     # ver docs/build_exe.md. Se o arquivo não existir, comente esta linha.
     icon=str(RAIZ / "desktop" / "icone.ico") if sys.platform == "win32" else None,

@@ -26,13 +26,21 @@ def caminho_base() -> str:
 
 
 def porta_livre(preferida: int = 8501) -> int:
+    # Testa conectando em "localhost" (IPv6 e IPv4), o mesmo endereço que a janela abre. Só tentar o
+    # bind em 127.0.0.1 não basta: no Windows ele funciona mesmo com outro programa escutando em IPv6,
+    # e a janela abriria nesse outro programa.
+    try:
+        socket.create_connection(("localhost", preferida), timeout=0.5).close()
+        ocupada = True
+    except OSError:
+        ocupada = False
+
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         try:
-            s.bind(("127.0.0.1", preferida))
-            return preferida
+            s.bind(("127.0.0.1", 0 if ocupada else preferida))
         except OSError:
             s.bind(("127.0.0.1", 0))
-            return s.getsockname()[1]
+        return s.getsockname()[1]
 
 
 def mostrar_erro(mensagem: str) -> None:
