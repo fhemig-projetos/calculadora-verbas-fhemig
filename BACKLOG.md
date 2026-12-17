@@ -2,10 +2,12 @@
 
 Melhorias possíveis e trabalho técnico em aberto. As dúvidas de regra de negócio que dependem da área continuam em `contexto.md` (seções 4 e 6) e não são repetidas aqui.
 
-**Situação:** 💡 ideia, depende de avaliação · 📋 definido, pode ser feito · 🔗 tratado em outro projeto · 🚧 em andamento · ✅ concluído
+**Situação:** 💡 ideia, depende de avaliação · ⏳ aguardando a área · 📋 definido, pode ser feito · 🔗 tratado em outro projeto · 🚧 em andamento · ✅ concluído
 
 | # | Item | Tipo | Situação |
 |---|---|---|---|
+| 6 | [Campos Referência e Vigência](#6-campos-referência-e-vigência) | Melhoria | ⏳ |
+| 7 | [Esconder o botão Deploy do Streamlit](#7-esconder-o-botão-deploy-do-streamlit) | Melhoria | 📋 |
 | 1 | [Enviar o PDF diretamente ao SEI](#1-enviar-o-pdf-diretamente-ao-sei) | Melhoria | 🔗 |
 | 2 | [Importar a base de servidores automaticamente](#2-importar-a-base-de-servidores-automaticamente) | Melhoria | 💡 |
 | 3 | [Incluir todos os contratos na consulta do BO](#3-incluir-todos-os-contratos-na-consulta-do-bo) | Melhoria | 💡 |
@@ -55,3 +57,22 @@ Concluído em 17/12/2026: `scripts/populate_servidores.py` e as instruções par
 ## 5. Corrigir o comando de execução no README
 
 Concluído em 17/12/2026: o README agora indica `streamlit run app.py`.
+
+## 6. Campos Referência e Vigência
+
+Sugestão da equipe central de taxação (CCPT), item 1 do documento de sugestões: renomear o campo "Competência" para "Referência" e incluir o campo "Vigência", nos moldes do SISAP (no SISAP a vigência é uma data, ex.: 01/02/2022).
+
+**Aguardando:** a lista de verbas que devem ter o campo "Vigência", a ser enviada pela área.
+
+**Onde mexer:**
+- `ui/selecao_verba.py`: `_render_competencia` (mês/ano, ou só ano nas verbas de 13º), `_render_competencias_meses` (lançamento mês a mês), montagem dos itens da lista (chave `"competencia"`) e coluna "Competência" da tabela.
+- `utils/exportador_pdf.py`: coluna "Competência" da tabela de verbas.
+- `data/tabelas.json`: lugar natural para marcar quais verbas têm vigência, como já é feito com tipo e código.
+
+**Cuidados:** análises salvas guardam a chave `"competencia"` em cada lançamento. Se a chave for renomeada, ler também a antiga, para não sumir a referência da lista salva nos computadores das unidades.
+
+**Pronto quando:** a tela, a lista e o PDF dizem "Referência"; as verbas da lista pedem a vigência, que aparece na lista e no PDF; uma análise salva antes da mudança abre com as referências preservadas.
+
+## 7. Esconder o botão Deploy do Streamlit
+
+O canto superior do app mostra o botão "Deploy" e o menu do Streamlit, que não servem aos técnicos. Passar `--client.toolbarMode viewer` (ou `minimal`) nos argumentos do `desktop/launcher.py`. Exige gerar o `.exe` de novo, então vale incluir na próxima versão.

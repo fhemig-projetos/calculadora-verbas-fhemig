@@ -4,6 +4,9 @@
 > **Stack:** Python + Streamlit + ReportLab (PDF) + Pandas
 > **Entrypoint atual:** `app.py` (renomeado de `main.py` no commit `f4bf15f`, para viabilizar deploy de múltiplos apps no mesmo repo no Streamlit Cloud — ver pendência 4.13). A pasta `old/` (arquivo legado monolítico) não existe mais no repositório.
 
+
+> **▶ Retomar daqui (17/12/2026):** versão entregue com as correções da seção 31 (executável gerado, e-mail em `gestao/e-mail gestores 17-12.md`). Próximo trabalho: **campos Referência e Vigência**, assim que a área enviar a lista de verbas (`BACKLOG.md`, item 6). Ver seção 32.
+
 ---
 
 ## 1. Arquitetura do Projeto
@@ -2090,3 +2093,24 @@ Implementadas **depois** do commit `2d1e4ab`, no working tree. Rever junto com a
 - **Documentação:** README reescrito (distribuição pelo `.exe`, lista de verbas, aviso de não publicar na web); árvore da seção 1 sem arquivos que não existem mais; `scripts/` removido (4.41).
 
 **Validação:** AppTest com banco temporário: 18 cenários e abertura/cálculo das 71 verbas. "Remover selecionadas" não foi exercitado (AppTest não simula a seleção de linhas) e nada foi aberto no navegador.
+
+---
+
+## 32. Sessão 17/12 (continuação) — executável e entrega da versão
+
+**Executável**
+- Gerado a partir da `main`, com o `.venv` do projeto (Python 3.12, PyInstaller 6.22, Streamlit 1.68), pelos passos de `desktop/build_exe.md`. O arquivo para as unidades é **só** `desktop/dist/CalculadoraVerbasFhemig.zip` (~83 MB, fora do Git); `desktop/build/` é temporário.
+- `desktop/calculadora.spec`: `console=True` (resto de depuração do commit `8eb0331`) voltou para `False`.
+- `desktop/launcher.py` (`porta_livre`): só tentava o bind em 127.0.0.1, que no Windows funciona mesmo com outro programa ocupando a 8501 em IPv6, e a janela abria nesse outro programa (aconteceu com um `streamlit run` de desenvolvimento aberto). Agora testa conectando em `localhost` e, se ocupada, usa outra porta.
+- **Testado no `.exe`** (banco temporário via `CALCULADORA_DB`, dados fictícios, navegador headless): abre em janela, fechar encerra o processo, importação de `.xlsx`, data fim futura, aviso de troca de servidor, vencimento manual restaurado e geração do PDF sem erro (conteúdo do PDF não conferido). `.zip` íntegro e sem planilha, banco ou credencial. **Não testado** em máquina sem Python.
+
+**Entrega**
+- Sugestões da CCPT (`gestao/SUGESTÕES_CALCULADORA (1).pdf`, fora do Git por conter MASP): (1) Referência/Vigência, aguardando a lista de verbas; (2) mesmo MASP com várias admissões sem interstício, validado lançar com a consulta atual, mapeando formas de trazer todos os contratos (`BACKLOG.md`, item 3); (3) limpeza dos campos, implementada na seção 31.
+- Versão web (Streamlit Cloud) desativada: os apps foram excluídos; uso só pelo executável.
+- Branch `feature/executavel-windows-pyinstaller` integrada à `main` pelo PR #3 e removida.
+
+**Pendente**
+- 🟡 **Referência e Vigência** (`BACKLOG.md`, item 6): aguardando a lista de verbas da área.
+- 🟡 **Limpeza após incluir uma verba:** o item 3 da CCPT pede limpar os campos após a inclusão. O implementado limpa ao remover lançamentos, ao limpar a lista e ao trocar de servidor; depois de "Adicionar à lista", os valores digitados continuam (para reaproveitar entre verbas do mesmo servidor). Confirmar com a área se atende.
+- Esconder o botão "Deploy" (`BACKLOG.md`, item 7) na próxima geração do `.exe`.
+- Testar o `.zip` em computador sem Python e publicar o link de download no e-mail.
